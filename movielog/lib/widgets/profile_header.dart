@@ -8,7 +8,7 @@ import '../theme/app_text_styles.dart';
 /// 프로필 이미지, 닉네임, 가입일, 이메일을 보여주는 프로필 헤더.
 ///
 /// 8주차부터 닉네임·이메일·가입일은 GET me 응답([MemberInfo])을 쓴다.
-/// 프로필 사진은 v7 응답에 없으므로 기존 디자인 예시 이미지를 유지한다.
+/// 프로필 사진은 v8 응답에 없으므로 기존 디자인 예시 이미지를 유지한다.
 class ProfileHeader extends StatelessWidget {
   const ProfileHeader({super.key, required this.member});
 

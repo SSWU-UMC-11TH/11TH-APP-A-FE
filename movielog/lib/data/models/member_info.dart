@@ -1,8 +1,8 @@
 import 'common_response.dart';
 
-/// `GET·PATCH /v7/members/me` 응답 result (MemberInfoResponseDto).
+/// `GET·PATCH /v8/members/me` 응답 result (MemberInfoResponseDto).
 ///
-/// v7 내 정보에는 email·nickname·createdAt만 있고 memberId·password는 없다.
+/// v8 내 정보에는 email·nickname·createdAt만 있고 memberId·password는 없다.
 class MemberInfo {
   const MemberInfo({
     required this.email,

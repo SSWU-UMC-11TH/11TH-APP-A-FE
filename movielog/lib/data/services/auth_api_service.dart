@@ -11,7 +11,7 @@ class AuthApiService {
 
   /// 실패하면 DioException을 그대로 던진다. 이메일·비밀번호 오류는 `AUTH401_1`이다.
   Future<LoginResult> login(LoginRequest request) async {
-    final response = await _dio.post('/v7/auth/login', data: request.toJson());
+    final response = await _dio.post('/v8/auth/login', data: request.toJson());
     final data = response.data;
     if (data is! Map<String, dynamic>) {
       throw StateError('로그인 응답 형식이 올바르지 않습니다.');

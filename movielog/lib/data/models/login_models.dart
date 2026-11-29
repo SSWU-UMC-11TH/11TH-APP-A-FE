@@ -1,4 +1,4 @@
-/// 로그인 요청 body (`POST /v7/auth/login`, LoginRequestDto).
+/// 로그인 요청 body (`POST /v8/auth/login`, LoginRequestDto).
 ///
 /// 비밀번호는 trim하지 않고 그대로 보내며, 어떤 저장소·로그에도 남기지 않는다.
 class LoginRequest {
@@ -15,7 +15,7 @@ class LoginRequest {
 
 /// 로그인 성공 응답의 `result` (LoginResponseDto).
 ///
-/// v7 명세에는 memberId가 없다. JWT payload에 있을 것이라고 추정해 꺼내지 않는다.
+/// v8 명세에는 memberId가 없다. JWT payload에 있을 것이라고 추정해 꺼내지 않는다.
 class LoginResult {
   const LoginResult({required this.nickname, required this.accessToken});
 

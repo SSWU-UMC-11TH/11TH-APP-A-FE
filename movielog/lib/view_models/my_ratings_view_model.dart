@@ -16,11 +16,11 @@ enum MyRatingsLoadStatus { idle, loading, success, empty }
 
 /// "이번 세션에 등록한 평점" 화면의 상태 (조회·수정·삭제).
 ///
-/// v7에는 토큰 기반 내 평점 목록 GET이 없으므로 서버 목록을 조회하지 않는다.
+/// v8에는 토큰 기반 내 평점 목록 GET이 없으므로 서버 목록을 조회하지 않는다.
 /// 영화 상세에서 등록한 response의 Rating을 [SessionRatingsStore]에서 꺼내
 /// 각 movieId로 TMDB 영화 정보를 붙인다.
 ///
-/// 수정·삭제는 v7 보호 API로 보내고, 수정 response의 Rating으로 카드를 바로 교체한다.
+/// 수정·삭제는 v8 보호 API로 보내고, 수정 response의 Rating으로 카드를 바로 교체한다.
 /// - AUTH401_2/3/4: 세션 정리 → Router가 /login으로 이동
 /// - RATING403_1: 안내만 하고 로그아웃하지 않는다
 /// - RATING404_1: 이미 없는 평점이므로 목록에서 빼고 새로 그린다
@@ -153,7 +153,7 @@ class MyRatingsViewModel extends ChangeNotifier {
     _store.upsert(sessionVersion, updated);
   }
 
-  /// 평점 하나 삭제(v7은 200 + result null).
+  /// 평점 하나 삭제(v8은 200 + result null).
   Future<void> deleteRating(int ratingId) async {
     final sessionVersion = _auth.sessionVersion;
     try {
