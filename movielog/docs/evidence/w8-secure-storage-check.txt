@@ -1,0 +1,32 @@
+# 8주차 secure storage 검증 (Android 에뮬레이터 Pixel 3a, API 34, debug 빌드)
+# 명령: adb shell run-as com.example.movielog ...
+
+## 1) 로그인 상태 — shared_prefs/FlutterSecureStorage.xml
+<map>
+    <string name="VGhpcyBpcyB0aGUgcHJlZml4IGZvciBhIHNlY3VyZSBzdG9yYWdlCg_movielog.access_token">i9ice71Ck1+67dfyK0g/Ljl1...(암호문, 이하 생략)</string>
+</map>
+→ 키 movielog.access_token의 값은 Android Keystore 키로 암호화된 Base64 암호문이다. JWT 원문(eyJ...)이 아니다.
+
+## 2) 앱 데이터 파일 전체에서 JWT 원문 검색
+grep -c eyJ shared_prefs/*.xml files/datastore/*
+shared_prefs/FlutterSecureKeyStorage.xml:0
+shared_prefs/FlutterSecureStorage.xml:0
+shared_prefs/FlutterSecureStorageConfiguration:FlutterSecureStorage.xml:0
+files/datastore/FlutterSharedPreferences.preferences_pb:0
+→ 어느 저장 파일에도 평문 토큰이 없다.
+
+## 3) shared_preferences(평문 저장소)에 들어간 값
+strings files/datastore/FlutterSharedPreferences.preferences_pb
+movielog.saved_email
+mongmo.w8.0690@example.com
+→ Challenge "이메일 저장"의 이메일만 있다. 비밀번호·토큰은 없다.
+
+## 4) 로그아웃 직후 — shared_prefs/FlutterSecureStorage.xml
+<map />
+→ 토큰이 삭제됐다. 이 상태로 앱을 재실행하면 Splash → /login으로 이동한다(w8-21).
+
+## 5) 네트워크 끊김 상태에서 재실행
+→ Splash "다시 시도"(retryRequired)가 보이는 동안 access_token 키가 그대로 남아 있음을 확인했다(token kept: True). 다시 시도 → 홈 복원(w8-22, w8-23).
+
+## 미검증
+- iOS(Keychain): 검증하지 않음. iOS 재설치 flag(심화)도 구현하지 않음.
