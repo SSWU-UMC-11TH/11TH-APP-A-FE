@@ -3,13 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 
 import 'package:movielog/screens/login_screen.dart';
 import 'package:movielog/screens/my_ratings_screen.dart';
+import 'package:movielog/view_models/paged_movies_view_model.dart';
 import 'package:movielog/widgets/common_app_bar.dart';
 import 'package:movielog/widgets/genre_chip_list.dart';
 import 'package:movielog/widgets/movie_card.dart';
-import 'package:movielog/widgets/movie_grid.dart';
 import 'package:movielog/widgets/movie_list_error.dart';
 import 'package:movielog/widgets/movielog_button.dart';
 import 'package:movielog/widgets/my_ratings_entry.dart';
@@ -25,9 +26,14 @@ late FakeMovieLogBackend backend;
 Future<void> pumpApp(WidgetTester tester, {String? location}) =>
     pumpMovieLogApp(tester, backend, service, location: location);
 
-/// GridView는 화면에 보이는 카드만 만들므로 Grid에 전달된 영화 수로 확인한다.
-int gridMovieCountOf(WidgetTester tester) =>
-    tester.widget<MovieGrid>(find.byType(MovieGrid)).movies.length;
+/// Grid는 화면에 보이는 카드만 만들므로 ViewModel이 가진 영화 수로 확인한다.
+int gridMovieCountOf(WidgetTester tester) {
+  final BuildContext context = tester.element(find.text('전체'));
+  return Provider.of<PagedMoviesViewModel>(
+    context,
+    listen: false,
+  ).movies.length;
+}
 
 void main() {
   setUp(() {
@@ -88,7 +94,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('전체'), findsOneWidget);
     expect(find.text('액션'), findsOneWidget);
-    expect(gridMovieCountOf(tester), 30);
+    // 9주차: 5주차의 30개 수집 대신 첫 page(20개)만 불러온다.
+    expect(gridMovieCountOf(tester), 20);
 
     await tester.tap(find.byIcon(Icons.person_outline));
     await tester.pumpAndSettle();
@@ -169,7 +176,7 @@ void main() {
     service.failDiscover = false;
     await tester.tap(find.widgetWithText(FilledButton, '다시 시도'));
     await tester.pumpAndSettle();
-    expect(find.byType(MovieGrid), findsOneWidget);
+    expect(find.byType(MovieCard), findsWidgets);
   });
 
   testWidgets('영화 카드를 누르면 TMDB id로 상세에 가고 평점 Dialog가 열린다', (
@@ -209,26 +216,6 @@ void main() {
     expect(find.text('영화 ID가 올바르지 않습니다.'), findsOneWidget);
   });
 
-  testWidgets('즐겨찾기를 누르면 Snackbar로 결과를 안내한다', (WidgetTester tester) async {
-    await pumpApp(tester, location: '/movies');
-    // 테스트 화면(800x600)에서는 카드 제목이 아래로 벗어나므로 카드 자체를 누른다.
-    await tester.tap(find.byType(MovieCard).first);
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.widgetWithText(OutlinedButton, '즐겨찾기'));
-    await tester.pump();
-    expect(find.text('영화 1을(를) 즐겨찾기에 추가했어요.'), findsOneWidget);
-
-    // Snackbar 표시 애니메이션이 끝나야 닫힘 Timer가 시작되므로
-    // 먼저 settle한 뒤 시간을 흘려 앞선 Snackbar를 닫는다.
-    await tester.pumpAndSettle();
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(OutlinedButton, '즐겨찾기 완료'));
-    await tester.pump();
-    expect(find.text('영화 1을(를) 즐겨찾기에서 삭제했어요.'), findsOneWidget);
-  });
-
   testWidgets('프로필 화면에 공용 AppBar, 통계 3개, 장르 Chip 3개, 수정 버튼이 표시된다', (
     WidgetTester tester,
   ) async {
@@ -245,7 +232,12 @@ void main() {
     expect(find.text('342'), findsOneWidget);
     expect(find.byType(Chip), findsNWidgets(3));
     expect(find.widgetWithText(TextButton, '프로필 수정'), findsOneWidget);
-    expect(find.byType(MyRatingsEntry), findsOneWidget);
+    // "내가 등록한 평점" 아래에 "내 즐겨찾기" 행이 있다.
+    expect(find.byType(MyRatingsEntry), findsNWidgets(2));
+    expect(
+      tester.getTopLeft(find.text('내 즐겨찾기')).dy,
+      greaterThan(tester.getTopLeft(find.text('내가 등록한 평점')).dy),
+    );
   });
 
   testWidgets('마이페이지에서 내가 등록한 평점으로 들어가면 하단 탭이 없고, 뒤로가면 돌아온다', (

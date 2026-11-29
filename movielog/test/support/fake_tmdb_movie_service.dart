@@ -34,16 +34,29 @@ class FakeTmdbMovieService implements TmdbMovieService {
     List<TmdbMovieDto>? popular,
     this.genres = fixtureGenres,
     TmdbMoviePageDto Function(int page, int? genreId)? discover,
+    TmdbMoviePageDto Function(int page, String query)? search,
   }) : popular = popular ?? [for (var id = 1; id <= 20; id++) fixtureMovie(id)],
-       discover = discover ?? pagedDiscover(totalPages: 5);
+       discover = discover ?? pagedDiscover(totalPages: 5),
+       search = search ?? pagedSearch(totalPages: 2);
 
   List<TmdbMovieDto> popular;
   List<TmdbGenreDto> genres;
   TmdbMoviePageDto Function(int page, int? genreId) discover;
+  TmdbMoviePageDto Function(int page, String query) search;
 
   bool failPopular = false;
   bool failGenres = false;
   bool failDiscover = false;
+  bool failSearch = false;
+
+  /// 여기에 든 page는 Discover가 통신 실패로 끝난다(다음 page 재시도 확인용).
+  Set<int> failDiscoverPages = {};
+
+  /// 설정하면 Search 응답이 이 Completer가 끝날 때까지 기다린다.
+  /// [searchGates]에 검색어별로 넣으면 그 검색어만 기다린다.
+  Completer<void>? searchGate;
+  Map<String, Completer<void>> searchGates = {};
+  final List<({int page, String query})> searchCalls = [];
 
   /// 설정하면 Discover 응답이 이 Completer가 끝날 때까지 기다린다.
   Completer<void>? discoverGate;
@@ -57,6 +70,38 @@ class FakeTmdbMovieService implements TmdbMovieService {
   Set<int> failDetailIds = {};
 
   final List<int> detailCalls = [];
+
+  /// 검색어마다 다른 제목을 갖는 [perPage]개짜리 페이지를 [totalPages]만큼 돌려준다.
+  /// 검색어가 "없는영화"면 빈 결과다.
+  static TmdbMoviePageDto Function(int, String) pagedSearch({
+    required int totalPages,
+    int perPage = 10,
+  }) {
+    return (int page, String query) {
+      if (query == '없는영화') {
+        return const TmdbMoviePageDto(
+          page: 1,
+          results: [],
+          totalPages: 0,
+          totalResults: 0,
+        );
+      }
+      final base =
+          500000 + query.hashCode.abs() % 1000 * 1000 + (page - 1) * perPage;
+      return TmdbMoviePageDto(
+        page: page,
+        results: [
+          for (var i = 1; i <= perPage; i++)
+            fixtureMovie(
+              base + i,
+              title: '$query 결과 ${(page - 1) * perPage + i}',
+            ),
+        ],
+        totalPages: totalPages,
+        totalResults: totalPages * perPage,
+      );
+    };
+  }
 
   /// 장르마다 다른 id를 갖는 20개짜리 페이지를 [totalPages]만큼 돌려준다.
   static TmdbMoviePageDto Function(int, int?) pagedDiscover({
@@ -98,8 +143,22 @@ class FakeTmdbMovieService implements TmdbMovieService {
     discoverCalls.add((page: page, genreId: genreId));
     final gate = discoverGate;
     if (gate != null) await gate.future;
-    if (failDiscover) throw _error('/discover/movie');
+    if (failDiscover || failDiscoverPages.contains(page)) {
+      throw _error('/discover/movie');
+    }
     return discover(page, genreId);
+  }
+
+  @override
+  Future<TmdbMoviePageDto> searchMovies({
+    required int page,
+    required String query,
+  }) async {
+    searchCalls.add((page: page, query: query));
+    final gate = searchGates[query] ?? searchGate;
+    if (gate != null) await gate.future;
+    if (failSearch) throw _error('/search/movie');
+    return search(page, query);
   }
 
   @override

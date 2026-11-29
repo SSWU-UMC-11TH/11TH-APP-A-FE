@@ -20,6 +20,8 @@ import 'package:movielog/data/services/rating_api_service.dart';
 import 'package:movielog/data/services/sign_up_service.dart';
 import 'package:movielog/data/services/tmdb_movie_service.dart';
 
+import 'fake_favorite_services.dart';
+
 /// 응답이 없으면 통신 실패, [statusCode]가 있으면 서버 오류 응답이다.
 /// [code]·[message]를 주면 공통 오류 응답 body를 함께 담는다.
 DioException fakeDioError(
@@ -128,12 +130,12 @@ class FakeAuthApiService implements AuthApiService {
     calls.add(request);
     final pending = gate;
     if (pending != null) await pending.future;
-    if (failNetwork) throw fakeDioError('/v7/auth/login');
+    if (failNetwork) throw fakeDioError('/v8/auth/login');
     final email = request.email.trim();
     final account = accounts[email];
     if (account == null || account.password != request.password) {
       throw fakeDioError(
-        '/v7/auth/login',
+        '/v8/auth/login',
         statusCode: 401,
         code: 'AUTH401_1',
         message: '이메일 또는 비밀번호가 올바르지 않습니다.',
@@ -192,19 +194,19 @@ class FakeMemberApiService implements MemberApiService {
   @override
   Future<MemberInfo> fetchMe() async {
     fetchCalls.add(tokenStorage.token ?? '');
-    final token = await _authorize('/v7/members/me');
+    final token = await _authorize('/v8/members/me');
     return members[token]!;
   }
 
   @override
   Future<MemberInfo> updateNickname(String nickname) async {
     updateCalls.add(nickname);
-    final token = await _authorize('/v7/members/me');
+    final token = await _authorize('/v8/members/me');
     final failure = updateFailure;
-    if (failure != null) throw _failureError('/v7/members/me', failure);
+    if (failure != null) throw _failureError('/v8/members/me', failure);
     if (takenNicknames.contains(nickname)) {
       throw fakeDioError(
-        '/v7/members/me',
+        '/v8/members/me',
         statusCode: 409,
         code: 'MEMBER409_1',
         message: '이미 사용 중인 닉네임입니다.',
@@ -262,13 +264,13 @@ class FakeSignUpService implements SignUpService {
   @override
   Future<bool> checkNickname(String nickname) {
     nicknameCalls.add(nickname);
-    return _answer(nickname.trim(), '/v7/members/nickname');
+    return _answer(nickname.trim(), '/v8/members/nickname');
   }
 
   @override
   Future<bool> checkEmail(String email) {
     emailCalls.add(email);
-    return _answer(email.trim(), '/v7/members/email');
+    return _answer(email.trim(), '/v8/members/email');
   }
 
   @override
@@ -279,7 +281,7 @@ class FakeSignUpService implements SignUpService {
     final pending = signUpGate;
     if (pending != null) await pending.future;
     final failure = signUpFailure;
-    if (failure != null) throw _failureError('/v7/members', failure);
+    if (failure != null) throw _failureError('/v8/members', failure);
     final id = nextMemberId;
     final body = request.toJson();
     return CommonResponse<SignUpResult>(
@@ -360,7 +362,7 @@ class FakeRatingApiService implements RatingApiService {
     createCalls.add(body);
     await _afterWrite();
     final failure = createFailure;
-    if (failure != null) throw _failureError('/v7/ratings', failure);
+    if (failure != null) throw _failureError('/v8/ratings', failure);
     final created = RatingDto(
       ratingId: _nextRatingId++,
       movieId: body['movieId'] as int,
@@ -382,7 +384,7 @@ class FakeRatingApiService implements RatingApiService {
     final body = UpdateRatingRequest(score: score, comment: comment).toJson();
     updateCalls.add((ratingId: ratingId, body: body));
     await _afterWrite();
-    final path = '/v7/ratings/$ratingId';
+    final path = '/v8/ratings/$ratingId';
     final failure = updateFailure;
     if (failure != null) throw _failureError(path, failure);
     final current = server[ratingId];
@@ -406,7 +408,7 @@ class FakeRatingApiService implements RatingApiService {
   Future<void> deleteRating(int ratingId) async {
     deleteCalls.add(ratingId);
     await _afterWrite();
-    final path = '/v7/ratings/$ratingId';
+    final path = '/v8/ratings/$ratingId';
     final failure = deleteFailure;
     if (failure != null) throw _failureError(path, failure);
     if (deleteFailIds.contains(ratingId)) throw fakeDioError(path);
@@ -428,6 +430,8 @@ class FakeMovieLogBackend {
   }) : tokenStorage = MemoryTokenStorage(initialToken),
        signUpService = signUpService ?? FakeSignUpService() {
     memberApi = FakeMemberApiService(tokenStorage);
+    favoriteApi = FakeFavoriteApiService(tokenStorage);
+    movieRecordApi = FakeMovieRecordApiService(favoriteApi, ratingService);
   }
 
   final MemoryTokenStorage tokenStorage;
@@ -436,6 +440,8 @@ class FakeMovieLogBackend {
   final FakeSignUpService signUpService;
   final FakeRatingApiService ratingService = FakeRatingApiService();
   final MemorySavedEmailStore emailStore = MemorySavedEmailStore();
+  late final FakeFavoriteApiService favoriteApi;
+  late final FakeMovieRecordApiService movieRecordApi;
 
   MovieLogApp app(TmdbMovieService movieService) => MovieLogApp(
     movieService: movieService,
@@ -443,6 +449,8 @@ class FakeMovieLogBackend {
     ratingApiService: ratingService,
     authApiService: authApi,
     memberApiService: memberApi,
+    favoriteApiService: favoriteApi,
+    movieRecordApiService: movieRecordApi,
     tokenStorage: tokenStorage,
     savedEmailStore: emailStore,
   );

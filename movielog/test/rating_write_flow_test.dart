@@ -69,14 +69,19 @@ void main() {
         13: fixtureMovie(13, title: '포레스트 검프'),
       };
     backend = FakeMovieLogBackend();
+    // 이미 즐겨찾기한 영화는 체크박스 없이 기존 평점 등록 API(POST /v8/ratings)로 저장한다.
+    // 평점·즐겨찾기 통합 저장(POST /v8/movie-records)은 movie_record_flow_test.dart에서 확인한다.
+    backend.favoriteApi.seed('token-movie@umc.com', [550, 680, 13]);
   });
 
-  group('영화 상세 평점 등록 (v7 토큰 기반)', () {
+  group('영화 상세 평점 등록 (토큰 기반, 이미 즐겨찾기한 영화)', () {
     testWidgets('별점을 골라야 확인이 활성화되고, 등록하면 memberId 없이 POST한다', (tester) async {
       await pumpAt(tester, '/movies/550');
       await tester.tap(find.widgetWithText(ElevatedButton, '평점 남기기'));
       await tester.pumpAndSettle();
       expect(isConfirmEnabled(tester), isFalse);
+      // 이미 즐겨찾기한 영화라 "즐겨찾기에도 추가" 체크박스가 없다.
+      expect(find.text('즐겨찾기에도 추가'), findsNothing);
 
       await tapStar(tester, 5);
       await tester.enterText(dialogComment, '최고의 영화!');
@@ -90,14 +95,12 @@ void main() {
         'score': 5,
         'comment': '최고의 영화!',
       });
-      expect(
-        find.text('평점을 등록했습니다. 마이페이지의 "내가 등록한 평점"에서 확인할 수 있습니다.'),
-        findsOneWidget,
-      );
+      expect(backend.movieRecordApi.calls, isEmpty);
+      expect(find.text('평점을 저장했습니다.'), findsOneWidget);
       await flushSnackBar(tester);
     });
 
-    testWidgets('409면 Dialog를 유지한 채 기존 기록 확인을 안내하고 로그인 상태를 유지한다', (
+    testWidgets('409면 Dialog를 닫고 Snackbar로 기존 기록 확인을 안내하며 로그인 상태를 유지한다', (
       tester,
     ) async {
       backend.ratingService.createFailure = (
@@ -113,13 +116,34 @@ void main() {
       await tester.tap(dialogConfirm);
       await tester.pumpAndSettle();
 
-      expect(find.byType(RatingDialog), findsOneWidget);
+      expect(find.byType(RatingDialog), findsNothing);
       expect(
-        find.text('이미 이 영화에 평점을 남기셨습니다. 마이페이지에서 기존 기록을 확인해 주세요.'),
+        find.text(
+          '평점을 저장하지 못했습니다. 이미 이 영화에 평점을 남기셨습니다. 마이페이지에서 기존 기록을 확인해 주세요.',
+        ),
         findsOneWidget,
       );
-      expect(commentText(tester), '두 번째 기록');
       expect(find.byType(LoginScreen), findsNothing);
+      await flushSnackBar(tester);
+    });
+
+    testWidgets('입력값 오류(COMMON400)는 Dialog를 열어 둔 채 입력을 유지한다', (tester) async {
+      backend.ratingService.createFailure = (
+        status: 400,
+        code: 'COMMON400',
+        message: '별점은 5점 이하여야 합니다.',
+      );
+      await pumpAt(tester, '/movies/550');
+      await tester.tap(find.widgetWithText(ElevatedButton, '평점 남기기'));
+      await tester.pumpAndSettle();
+      await tapStar(tester, 3);
+      await tester.enterText(dialogComment, '두 번째 기록');
+      await tester.tap(dialogConfirm);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(RatingDialog), findsOneWidget);
+      expect(find.text('별점은 5점 이하여야 합니다.'), findsOneWidget);
+      expect(commentText(tester), '두 번째 기록');
     });
 
     testWidgets('취소하면 등록 요청을 보내지 않는다', (tester) async {

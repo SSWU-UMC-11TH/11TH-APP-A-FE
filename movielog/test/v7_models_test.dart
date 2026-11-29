@@ -190,7 +190,7 @@ void main() {
   });
 
   group('오류 응답 처리', () {
-    const path = '/v7/ratings/3';
+    const path = '/v8/ratings/3';
 
     test('401·403·404는 다음 행동에 맞는 문구, 나머지는 서버 message를 쓴다', () {
       String message(int? status, String? code, [String? serverMessage]) =>
@@ -212,7 +212,7 @@ void main() {
       );
       expect(message(null, null), '요청에 실패했습니다. 잠시 후 다시 시도해 주세요.');
       expect(
-        writeSignUpErrorMessage(fakeDioError('/v7/members')),
+        writeSignUpErrorMessage(fakeDioError('/v8/members')),
         '회원가입에 실패했습니다. 잠시 후 다시 시도해 주세요.',
       );
     });
