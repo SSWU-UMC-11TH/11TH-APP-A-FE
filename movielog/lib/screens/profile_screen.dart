@@ -19,7 +19,7 @@ import '../widgets/profile_stats.dart';
 /// 닉네임·이메일·가입일을 보여주고, 앱바 오른쪽에 로그아웃을 둔다.
 /// Challenge: 내 정보를 불러오는 동안 화면 전체 인디케이터, 실패하면 다시 시도 버튼을 보여준다.
 ///
-/// 통계·선호 장르는 기존 디자인 예시(Mock)다. v7 GET me 응답에는 없다.
+/// 통계·선호 장르는 기존 디자인 예시(Mock)다. v8 GET me 응답에는 없다.
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
@@ -56,7 +56,7 @@ class ProfileScreen extends StatelessWidget {
   }
 }
 
-/// 프로필 화면의 본문. 헤더, 수정 버튼, 통계, 평점 진입 행, 선호 장르를 세로로 배치한다.
+/// 프로필 화면의 본문. 헤더, 수정 버튼, 통계, 평점·즐겨찾기 진입 행, 선호 장르를 세로로 배치한다.
 class ProfileBody extends StatelessWidget {
   const ProfileBody({super.key, required this.member});
 
@@ -76,6 +76,9 @@ class ProfileBody extends StatelessWidget {
           const ProfileStats(),
           const SizedBox(height: 24),
           const MyRatingsEntry(),
+          const SizedBox(height: 12),
+          // 9주차: "내가 등록한 평점" 아래에 "내 즐겨찾기" 행을 둔다.
+          const MyRatingsEntry.favorites(),
           const SizedBox(height: 28),
           const FavoriteGenres(),
         ],
