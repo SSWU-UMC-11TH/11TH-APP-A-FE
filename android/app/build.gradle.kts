@@ -5,7 +5,8 @@ plugins {
 }
 
 android {
-    namespace = "com.example.movielog"
+    // 소스 코드 기준 패키지. MainActivity.kt의 package 선언·폴더 경로와 같아야 한다.
+    namespace = "com.makeus.movielog"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -15,8 +16,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.movielog"
+        // 기기·스토어가 앱을 구분하는 이름. Play Store에 올린 뒤에는 바꾸기 어렵다.
+        applicationId = "com.makeus.movielog.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
