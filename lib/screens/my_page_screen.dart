@@ -10,6 +10,7 @@ import '../widgets/common_app_bar.dart';
 import '../widgets/movie_list_loading.dart';
 import '../widgets/movielog_button.dart';
 import '../widgets/profile_header.dart';
+import 'about_screen.dart';
 import 'profile_screen.dart';
 
 // 1주차에 만든 프로필 본문(ProfileBody)을 재사용하고, 닉네임·가입일은 GET me 결과로 채운다.
@@ -26,6 +27,13 @@ class MyPageScreen extends StatelessWidget {
       appBar: CommonAppBar(
         title: '내 프로필',
         actions: [
+          // 앱 정보(TMDB 출처) 진입점. 로그아웃 버튼 왼쪽에 둔다.
+          IconButton(
+            tooltip: '앱 정보',
+            color: AppColors.violet,
+            icon: const Icon(Icons.info_outline),
+            onPressed: () => context.push(AboutScreen.routePath),
+          ),
           TextButton(
             // 직접 로그아웃은 signedOut만 만들고, 이동은 Router가 /login으로 한다.
             onPressed: auth.storageCleanupInProgress ? null : auth.logout,
