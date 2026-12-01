@@ -5,7 +5,11 @@ import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 
 class ProfileHeader extends StatelessWidget {
-  const ProfileHeader({super.key});
+  const ProfileHeader({super.key, this.nickname = '무비러버', this.subtitle});
+
+  final String nickname;
+  // 닉네임 아래 한 줄 정보(예: 가입일). 없으면 생략한다.
+  final String? subtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -40,11 +44,13 @@ class ProfileHeader extends StatelessWidget {
               semanticsLabel: '영화 아이콘',
             ),
             const SizedBox(width: 8),
-            const Flexible(
-              child: Text('무비러버', style: AppTextStyles.titleSmall),
-            ),
+            Flexible(child: Text(nickname, style: AppTextStyles.titleSmall)),
           ],
         ),
+        if (subtitle != null) ...[
+          const SizedBox(height: 4),
+          Text(subtitle!, style: AppTextStyles.labelMedium),
+        ],
         const SizedBox(height: 8),
         Text(
           '매주 주말엔 영화관으로 출근하는 프로 관람객. 좋은 영화를 보고 기록하는 것을 좋아합니다.',

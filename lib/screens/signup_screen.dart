@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../data/models/create_member_request.dart';
-import '../view_models/learning_member_session.dart';
 import '../view_models/signup_view_model.dart';
 import '../widgets/common_app_bar.dart';
 import '../widgets/labeled_text_field.dart';
@@ -98,7 +97,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
     FocusScope.of(context).unfocus();
 
     final viewModel = context.read<SignUpViewModel>();
-    final session = context.read<LearningMemberSession>();
     final messenger = ScaffoldMessenger.of(context);
 
     // 비밀번호는 요청 body로만 보내고 로그나 저장소에 남기지 않는다.
@@ -111,14 +109,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
     );
     if (!mounted) return;
 
-    final memberId = viewModel.createdMemberId;
-    if (viewModel.submitStatus == SubmitStatus.success && memberId != null) {
-      session.setMemberId(memberId);
+    // v7부터는 memberId가 아니라 로그인 토큰으로 회원을 식별하므로 로그인 화면으로 보낸다.
+    if (viewModel.submitStatus == SubmitStatus.success) {
       messenger.showSnackBar(
-        SnackBar(content: Text('회원가입이 완료되었습니다. (memberId $memberId)')),
+        const SnackBar(content: Text('회원가입이 완료되었습니다. 로그인해 주세요.')),
       );
-      // 가입 후에는 회원가입 화면으로 돌아오지 않도록 go로 이동
-      context.go('/movies');
+      context.canPop() ? context.pop() : context.go('/login');
       return;
     }
     final message = viewModel.snackbarMessage;

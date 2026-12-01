@@ -110,9 +110,8 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
       bottomNavigationBar: DetailActionBar(
         isFavorite: _isFavorite,
         onFavoriteTap: _toggleFavorite,
-        // 회원가입 결과의 memberId가 없으면 등록 버튼을 끄고 회원가입으로 안내한다.
-        onRateTap: viewModel.canRate ? _rateMovie : null,
-        onSignUpTap: viewModel.canRate ? null : () => context.push('/signup'),
+        // 상세 화면은 로그인한 상태에서만 열리므로 바로 등록할 수 있다.
+        onRateTap: _rateMovie,
       ),
     );
   }

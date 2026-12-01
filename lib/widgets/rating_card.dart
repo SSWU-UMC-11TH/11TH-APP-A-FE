@@ -44,7 +44,8 @@ class RatingCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  movie?.title ?? '영화 정보를 찾을 수 없음',
+                  // TMDB에서 못 찾아도 평점은 남기고 제목만 placeholder로 둔다.
+                  movie?.title ?? '영화 #${rating.movieId}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.bodyLarge.copyWith(
@@ -52,12 +53,6 @@ class RatingCard extends StatelessWidget {
                     letterSpacing: 0,
                   ),
                 ),
-                // 제목이 없을 때도 어떤 영화의 평점인지 알 수 있게 movieId를 남긴다.
-                if (movie == null)
-                  Text(
-                    'movieId ${rating.movieId}',
-                    style: AppTextStyles.labelSmall,
-                  ),
                 const SizedBox(height: 4),
                 _ScoreStars(score: rating.score),
                 if (comment != null) ...[

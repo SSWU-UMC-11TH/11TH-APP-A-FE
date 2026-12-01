@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
-class MainScreen extends StatelessWidget {
+import '../view_models/auth_view_model.dart';
+
+// ShellRoute가 탭을 바꿔도 유지하는 화면이라, 어느 탭으로 들어오든 내 정보를 한 번 불러온다.
+class MainScreen extends StatefulWidget {
   const MainScreen({
     super.key,
     required this.currentIndex,
@@ -11,7 +15,21 @@ class MainScreen extends StatelessWidget {
   final int currentIndex;
   final Widget child;
 
-  void _onDestinationSelected(BuildContext context, int index) {
+  @override
+  State<MainScreen> createState() => _MainScreenState();
+}
+
+class _MainScreenState extends State<MainScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // loadMember()가 바로 notifyListeners()를 부르므로 첫 build 이후에 호출한다.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<AuthViewModel>().loadMember();
+    });
+  }
+
+  void _onDestinationSelected(int index) {
     switch (index) {
       case 0:
         context.go('/home');
@@ -25,11 +43,10 @@ class MainScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: child,
+      body: widget.child,
       bottomNavigationBar: NavigationBar(
-        selectedIndex: currentIndex,
-        onDestinationSelected: (index) =>
-            _onDestinationSelected(context, index),
+        selectedIndex: widget.currentIndex,
+        onDestinationSelected: _onDestinationSelected,
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.home_outlined),

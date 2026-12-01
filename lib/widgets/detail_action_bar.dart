@@ -9,15 +9,12 @@ class DetailActionBar extends StatelessWidget {
     required this.isFavorite,
     required this.onFavoriteTap,
     required this.onRateTap,
-    this.onSignUpTap,
   });
 
   final bool isFavorite;
   final VoidCallback onFavoriteTap;
   // null이면 평점 버튼이 비활성화된다.
   final VoidCallback? onRateTap;
-  // 값이 있으면 평점 버튼 위에 학습용 회원가입 안내를 보여준다.
-  final VoidCallback? onSignUpTap;
 
   @override
   Widget build(BuildContext context) {
@@ -28,37 +25,7 @@ class DetailActionBar extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (onSignUpTap != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          '평점을 남기려면 학습용 회원가입이 필요합니다.',
-                          style: AppTextStyles.bodyMedium,
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: onSignUpTap,
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.violet,
-                          textStyle: AppTextStyles.labelLarge,
-                        ),
-                        child: const Text('회원가입'),
-                      ),
-                    ],
-                  ),
-                ),
-              _buttons(),
-            ],
-          ),
-        ),
+        child: Padding(padding: const EdgeInsets.all(16), child: _buttons()),
       ),
     );
   }

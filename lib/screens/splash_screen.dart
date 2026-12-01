@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:go_router/go_router.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../widgets/movielog_button.dart';
 
-class StartScreen extends StatelessWidget {
-  const StartScreen({super.key});
+// 1주차 시작 화면 레이아웃을 재사용해, 세션 확인 중 빈 화면 대신 보여준다.
+class SplashScreen extends StatelessWidget {
+  const SplashScreen({super.key, this.message, this.onRetry});
+
+  final String? message;
+  // null이면 확인 중(initializing), 값이 있으면 확인 실패 후 재시도(retryRequired)
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -19,7 +24,7 @@ class StartScreen extends StatelessWidget {
             children: [
               const SizedBox(height: 40),
               const Text(
-                'FLUTTER 0주차',
+                'FLUTTER 8주차',
                 textAlign: TextAlign.center,
                 style: AppTextStyles.labelSmall,
               ),
@@ -43,21 +48,24 @@ class StartScreen extends StatelessWidget {
                 style: AppTextStyles.bodyMedium,
               ),
               const Spacer(),
-              ElevatedButton(
-                // 회원가입 화면으로 이동하면 시작 화면은 스택에서 제거됨
-                onPressed: () => context.go('/signup'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.deepViolet,
-                  foregroundColor: AppColors.white,
-                  elevation: 0,
-                  minimumSize: const Size.fromHeight(56),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  textStyle: AppTextStyles.labelLarge,
+              // 1주차 '시작하기' 버튼 자리를 로딩·재시도 상태로 대체한다.
+              if (onRetry == null)
+                const Center(
+                  child: CircularProgressIndicator(color: AppColors.violet),
+                )
+              else ...[
+                Text(
+                  message ?? '로그인 상태를 확인하지 못했어요.',
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.bodyMedium,
                 ),
-                child: const Text('시작하기'),
-              ),
+                const SizedBox(height: 12),
+                MovieLogButton(
+                  label: '다시 시도',
+                  width: double.infinity,
+                  onPressed: onRetry,
+                ),
+              ],
             ],
           ),
         ),

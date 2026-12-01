@@ -1,6 +1,5 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../data/models/rating_dto.dart';
@@ -38,10 +37,6 @@ class MyRatingsScreen extends StatelessWidget {
                 child: switch (viewModel.status) {
                   MyRatingsLoadStatus.idle ||
                   MyRatingsLoadStatus.loading => const MovieListLoading(),
-                  MyRatingsLoadStatus.error => _MyRatingsError(
-                    message: viewModel.refreshWarning ?? viewModel.message,
-                    onRetry: () => context.read<MyRatingsViewModel>().load(),
-                  ),
                   MyRatingsLoadStatus.empty => const _MyRatingsEmpty(),
                   MyRatingsLoadStatus.success => _MyRatingsList(
                     viewModel: viewModel,
@@ -149,11 +144,8 @@ class _MyRatingsList extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             children: [
-              // 로그인이 아니라 회원가입으로 받은 학습용 memberId임을 밝힌다.
-              Text(
-                '학습용 회원(memberId ${viewModel.memberId})의 평점입니다.',
-                style: AppTextStyles.labelMedium,
-              ),
+              // v7에는 토큰 기반 내 평점 목록 GET이 없어 전체 복원이 아님을 밝힌다.
+              const _SessionNotice(),
               if (notice != null) ...[
                 const SizedBox(height: 4),
                 Text(
@@ -316,7 +308,7 @@ class _MyRatingsEmpty extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              '아직 등록한 평점이 없습니다.',
+              '이번 로그인에서 등록한 평점이 없습니다.',
               textAlign: TextAlign.center,
               style: AppTextStyles.bodyLarge.copyWith(letterSpacing: 0),
             ),
@@ -333,66 +325,14 @@ class _MyRatingsEmpty extends StatelessWidget {
   }
 }
 
-class _MyRatingsError extends StatelessWidget {
-  const _MyRatingsError({required this.onRetry, this.message});
-
-  final VoidCallback onRetry;
-  final String? message;
+class _SessionNotice extends StatelessWidget {
+  const _SessionNotice();
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.error_outline, size: 48, color: AppColors.error),
-            const SizedBox(height: 12),
-            Text(
-              message ?? '평점을 불러오지 못했습니다.',
-              textAlign: TextAlign.center,
-              style: AppTextStyles.bodyLarge.copyWith(letterSpacing: 0),
-            ),
-            const SizedBox(height: 16),
-            // 화면 크기와 관계없이 같은 크기를 쓰는 고정 너비 예시
-            MovieLogButton(label: '다시 시도', width: 120, onPressed: onRetry),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// 회원가입 전이라 memberId가 없을 때 보여주는 안내 화면
-class MyRatingsSignUpRequired extends StatelessWidget {
-  const MyRatingsSignUpRequired({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: CommonAppBar(
-        title: '내가 등록한 평점',
-        centerTitle: true,
-        onBack: () => context.pop(),
-      ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('학습용 회원가입이 필요합니다.', style: AppTextStyles.bodyLarge),
-              const SizedBox(height: 16),
-              MovieLogButton(
-                label: '회원가입',
-                width: 120,
-                onPressed: () => context.push('/signup'),
-              ),
-            ],
-          ),
-        ),
-      ),
+    return const Text(
+      '이번 로그인에서 등록한 평점만 표시돼요. 앱을 다시 시작하면 목록이 복원되지 않아요.',
+      style: AppTextStyles.labelMedium,
     );
   }
 }

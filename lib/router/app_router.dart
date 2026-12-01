@@ -3,129 +3,218 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../data/models/tmdb_movie_dto.dart';
+import '../data/services/member_api_service.dart';
 import '../data/services/rating_api_service.dart';
 import '../data/services/sign_up_service.dart';
 import '../data/services/tmdb_movie_service.dart';
+import '../screens/edit_profile_screen.dart';
 import '../screens/home_screen.dart';
+import '../screens/login_screen.dart';
 import '../screens/main_screen.dart';
 import '../screens/movie_detail_loader.dart';
 import '../screens/movie_list_screen.dart';
 import '../screens/my_page_screen.dart';
 import '../screens/my_ratings_screen.dart';
 import '../screens/signup_screen.dart';
-import '../screens/start_screen.dart';
-import '../view_models/learning_member_session.dart';
+import '../screens/splash_screen.dart';
+import '../view_models/auth_view_model.dart';
+import '../view_models/edit_profile_view_model.dart';
 import '../view_models/movie_home_view_model.dart';
 import '../view_models/movie_list_view_model.dart';
 import '../view_models/my_ratings_view_model.dart';
+import '../view_models/session_ratings_store.dart';
 import '../view_models/signup_view_model.dart';
+import '../widgets/common_app_bar.dart';
+import '../widgets/movie_list_loading.dart';
+import '../widgets/movielog_button.dart';
+
+// 인증 상태만 보고 어느 화면을 허용할지 정한다. 비동기 작업은 하지 않는다.
+String? authRedirect(AuthStatus status, String location) {
+  const publicPaths = {'/login', '/signup'};
+  final atStart = location == '/start';
+  final atPublic = publicPaths.contains(location);
+
+  return switch (status) {
+    // 토큰 확인 중 또는 확인 실패(재시도): 스플래시 유지
+    AuthStatus.initializing ||
+    AuthStatus.retryRequired => atStart ? null : '/start',
+    // 로그아웃 또는 로그인 요청 중: 공개 화면만 허용
+    AuthStatus.signedOut ||
+    AuthStatus.authenticating => atPublic ? null : '/login',
+    // 로그인됨: 스플래시와 로그인·회원가입 화면은 홈으로 보낸다.
+    AuthStatus.signedIn => (atStart || atPublic) ? '/home' : null,
+  };
+}
 
 class AppRouter {
   AppRouter._();
 
-  static final _rootNavigatorKey = GlobalKey<NavigatorState>();
+  static final rootNavigatorKey = GlobalKey<NavigatorState>();
 
-  static final router = GoRouter(
-    navigatorKey: _rootNavigatorKey,
-    initialLocation: '/start',
-    routes: [
-      GoRoute(path: '/start', builder: (context, state) => const StartScreen()),
-      GoRoute(
-        path: '/signup',
-        builder: (context, state) => ChangeNotifierProvider<SignUpViewModel>(
-          create: (context) => SignUpViewModel(context.read<SignUpService>()),
-          child: const SignUpScreen(),
+  // refreshListenable에 AuthViewModel을 연결하려고 인스턴스를 받아 만든다.
+  static GoRouter createRouter(AuthViewModel authViewModel) {
+    return GoRouter(
+      navigatorKey: rootNavigatorKey,
+      initialLocation: '/start',
+      // 인증 상태가 바뀌면 redirect를 다시 실행한다.
+      refreshListenable: authViewModel,
+      redirect: (context, state) =>
+          authRedirect(authViewModel.status, state.uri.path),
+      routes: [
+        GoRoute(
+          path: '/start',
+          builder: (context, state) {
+            final auth = context.watch<AuthViewModel>();
+            return SplashScreen(
+              message: auth.message,
+              onRetry: auth.status == AuthStatus.retryRequired
+                  ? auth.restoreSession
+                  : null,
+            );
+          },
         ),
-      ),
-      ShellRoute(
-        builder: (context, state, child) {
-          return MainScreen(
-            currentIndex: indexFromLocation(state.uri.path),
-            child: child,
-          );
-        },
-        routes: [
-          GoRoute(
-            path: '/home',
-            // 화면별 ViewModel은 Route 안에서 만들고, 생성 시 한 번만 불러온다.
-            builder: (context, state) =>
-                ChangeNotifierProvider<MovieHomeViewModel>(
-                  create: (context) =>
-                      MovieHomeViewModel(context.read<TmdbMovieService>())
-                        ..loadPopular(),
-                  child: const HomeScreen(),
-                ),
+        GoRoute(
+          path: '/login',
+          builder: (context, state) => const LoginScreen(),
+        ),
+        GoRoute(
+          path: '/signup',
+          builder: (context, state) => ChangeNotifierProvider<SignUpViewModel>(
+            create: (context) => SignUpViewModel(context.read<SignUpService>()),
+            child: const SignUpScreen(),
           ),
-          GoRoute(
-            path: '/movies',
-            builder: (context, state) =>
-                ChangeNotifierProvider<MovieListViewModel>(
-                  create: (context) =>
-                      MovieListViewModel(context.read<TmdbMovieService>())
-                        ..loadInitial(),
-                  child: const MovieListScreen(),
-                ),
-            routes: [
-              GoRoute(
-                // 상세 화면은 NavigationBar 없이 전체 화면으로 표시
-                parentNavigatorKey: _rootNavigatorKey,
-                // 주소에는 배열 index가 아니라 TMDB id가 들어간다.
-                path: ':movieId',
-                builder: (context, state) {
-                  final id = int.tryParse(
-                    state.pathParameters['movieId'] ?? '',
-                  );
-                  if (id == null || id < 1) {
-                    return const MovieDetailMessage(
-                      message: '영화 ID가 올바르지 않습니다.',
+        ),
+        ShellRoute(
+          builder: (context, state, child) {
+            return MainScreen(
+              currentIndex: indexFromLocation(state.uri.path),
+              child: child,
+            );
+          },
+          routes: [
+            GoRoute(
+              path: '/home',
+              // 화면별 ViewModel은 Route 안에서 만들고, 생성 시 한 번만 불러온다.
+              builder: (context, state) =>
+                  ChangeNotifierProvider<MovieHomeViewModel>(
+                    create: (context) =>
+                        MovieHomeViewModel(context.read<TmdbMovieService>())
+                          ..loadPopular(),
+                    child: const HomeScreen(),
+                  ),
+            ),
+            GoRoute(
+              path: '/movies',
+              builder: (context, state) =>
+                  ChangeNotifierProvider<MovieListViewModel>(
+                    create: (context) =>
+                        MovieListViewModel(context.read<TmdbMovieService>())
+                          ..loadInitial(),
+                    child: const MovieListScreen(),
+                  ),
+              routes: [
+                GoRoute(
+                  // 상세 화면은 NavigationBar 없이 전체 화면으로 표시
+                  parentNavigatorKey: rootNavigatorKey,
+                  // 주소에는 배열 index가 아니라 TMDB id가 들어간다.
+                  path: ':movieId',
+                  builder: (context, state) {
+                    final id = int.tryParse(
+                      state.pathParameters['movieId'] ?? '',
                     );
-                  }
-                  // extra는 직접 접근하면 없을 수 있어 id가 같을 때만 쓴다.
-                  final extra = state.extra;
-                  return MovieDetailLoader(
-                    movieId: id,
-                    initialMovie: extra is TmdbMovieDto && extra.id == id
-                        ? extra
-                        : null,
-                  );
-                },
-              ),
-            ],
-          ),
-          GoRoute(
-            path: '/my',
-            builder: (context, state) => const MyPageScreen(),
-            routes: [
-              GoRoute(
-                // 최종 경로: /my/ratings
-                path: 'ratings',
-                // root Navigator 위에 표시해 하단 NavigationBar를 가린다.
-                parentNavigatorKey: _rootNavigatorKey,
-                builder: (context, state) {
-                  // 6주차 고정 ID 1 대신 회원가입으로 받은 학습용 memberId를 쓴다.
-                  final id = context.read<LearningMemberSession>().memberId;
-                  if (id == null) return const MyRatingsSignUpRequired();
-                  return ChangeNotifierProvider<MyRatingsViewModel>(
-                    create: (context) => MyRatingsViewModel(
-                      context.read<RatingApiService>(),
-                      context.read<TmdbMovieService>(),
-                      id,
-                    )..load(),
-                    child: const MyRatingsScreen(),
-                  );
-                },
-              ),
-            ],
-          ),
-        ],
-      ),
-    ],
-  );
+                    if (id == null || id < 1) {
+                      return const MovieDetailMessage(
+                        message: '영화 ID가 올바르지 않습니다.',
+                      );
+                    }
+                    // extra는 직접 접근하면 없을 수 있어 id가 같을 때만 쓴다.
+                    final extra = state.extra;
+                    return MovieDetailLoader(
+                      movieId: id,
+                      initialMovie: extra is TmdbMovieDto && extra.id == id
+                          ? extra
+                          : null,
+                    );
+                  },
+                ),
+              ],
+            ),
+            GoRoute(
+              path: '/my',
+              builder: (context, state) => const MyPageScreen(),
+              routes: [
+                GoRoute(
+                  // 최종 경로: /my/ratings
+                  path: 'ratings',
+                  // root Navigator 위에 표시해 하단 NavigationBar를 가린다.
+                  parentNavigatorKey: rootNavigatorKey,
+                  builder: (context, state) =>
+                      ChangeNotifierProvider<MyRatingsViewModel>(
+                        create: (context) => MyRatingsViewModel(
+                          context.read<RatingApiService>(),
+                          context.read<TmdbMovieService>(),
+                          context.read<AuthViewModel>(),
+                          context.read<SessionRatingsStore>(),
+                        )..load(),
+                        child: const MyRatingsScreen(),
+                      ),
+                ),
+                GoRoute(
+                  // 최종 경로: /my/profile/edit
+                  path: 'profile/edit',
+                  parentNavigatorKey: rootNavigatorKey,
+                  builder: (context, state) {
+                    final auth = context.watch<AuthViewModel>();
+                    if (auth.member == null) {
+                      return _ProfileLoading(auth: auth);
+                    }
+                    return ChangeNotifierProvider<EditProfileViewModel>(
+                      create: (context) => EditProfileViewModel(
+                        context.read<MemberApiService>(),
+                        auth,
+                      ),
+                      child: const EditProfileScreen(),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 
   static int indexFromLocation(String path) {
     if (path.startsWith('/movies')) return 1;
     if (path.startsWith('/my')) return 2;
 
     return 0;
+  }
+}
+
+// 내 정보를 아직 못 불러왔으면 프로필 수정 대신 로딩·재시도를 보여준다.
+class _ProfileLoading extends StatelessWidget {
+  const _ProfileLoading({required this.auth});
+
+  final AuthViewModel auth;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: CommonAppBar(
+        title: '프로필 수정',
+        centerTitle: true,
+        onBack: () => Navigator.maybePop(context),
+      ),
+      body: auth.memberStatus == MemberLoadStatus.error
+          ? Center(
+              child: MovieLogButton(
+                label: '다시 시도',
+                onPressed: () => auth.loadMember(force: true),
+              ),
+            )
+          : const MovieListLoading(),
+    );
   }
 }
