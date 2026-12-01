@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../models/tmdb_genre_dto.dart';
+import '../models/tmdb_movie_dto.dart';
 import '../models/tmdb_movie_page.dart';
 
 // HTTP 요청과 DTO 변환만 담당한다. 개수 제한 같은 화면 정책은 ViewModel이 맡는다.
@@ -33,6 +34,25 @@ class TmdbMovieService {
       },
     );
     return TmdbMoviePageDto.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  // GET /movie/{movie_id}는 Page가 아니라 영화 객체를 바로 반환한다.
+  Future<TmdbMovieDto> fetchMovieDetail(int movieId) async {
+    final response = await _dio.get(
+      '/movie/$movieId',
+      queryParameters: {'language': 'ko-KR'},
+    );
+    return TmdbMovieDto.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  // 404만 "없는 영화"(null)로 바꾸고, 다른 네트워크 오류는 호출한 쪽에 넘긴다.
+  Future<TmdbMovieDto?> findMovieById(int movieId) async {
+    try {
+      return await fetchMovieDetail(movieId);
+    } on DioException catch (error) {
+      if (error.response?.statusCode == 404) return null;
+      rethrow;
+    }
   }
 
   Future<List<TmdbGenreDto>> fetchGenres() async {

@@ -22,22 +22,26 @@ class ProfileScreen extends StatelessWidget {
 }
 
 class ProfileBody extends StatelessWidget {
-  const ProfileBody({super.key});
+  const ProfileBody({super.key, this.footer});
+
+  // 마이페이지처럼 본문 아래에 메뉴를 덧붙일 때 사용한다.
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
-    return const SingleChildScrollView(
-      padding: EdgeInsets.symmetric(vertical: 24),
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(vertical: 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ProfileHeader(),
-          SizedBox(height: 24),
-          Center(child: EditProfileButton()),
-          SizedBox(height: 32),
-          ProfileStats(),
-          SizedBox(height: 32),
-          FavoriteGenres(),
+          const ProfileHeader(),
+          const SizedBox(height: 24),
+          const Center(child: EditProfileButton()),
+          const SizedBox(height: 32),
+          const ProfileStats(),
+          const SizedBox(height: 32),
+          const FavoriteGenres(),
+          if (footer != null) ...[const SizedBox(height: 24), footer!],
         ],
       ),
     );

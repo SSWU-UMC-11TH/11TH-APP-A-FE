@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
+import '../view_models/signup_view_model.dart';
 import '../widgets/common_app_bar.dart';
 import '../widgets/labeled_text_field.dart';
+import '../widgets/movielog_button.dart';
 import '../widgets/signup_header.dart';
-import '../widgets/signup_submit_button.dart';
 import '../widgets/terms_checkbox.dart';
 
 class SignUpScreen extends StatefulWidget {
@@ -90,9 +92,16 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final viewModel = context.watch<SignUpViewModel>();
+    final nicknameValid = _validateNickname(_nicknameController.text) == null;
+    final emailValid = _validateEmail(_emailController.text) == null;
+
+    // 형식 검증과 서버 중복 확인을 모두 통과해야 가입할 수 있다.
     final canSubmit =
-        _nicknameController.text.trim().length >= 2 &&
-        _emailPattern.hasMatch(_emailController.text.trim()) &&
+        nicknameValid &&
+        emailValid &&
+        viewModel.nicknameCheckStatus == CheckStatus.available &&
+        viewModel.emailCheckStatus == CheckStatus.available &&
         _passwordController.text.length >= 8 &&
         _agreedToTerms;
 
@@ -133,9 +142,27 @@ class _SignUpScreenState extends State<SignUpScreen> {
                               controller: _nicknameController,
                               validator: _validateNickname,
                               textInputAction: TextInputAction.next,
-                              onChanged: (_) => setState(() {}),
+                              errorText: viewModel.nicknameErrorText,
+                              helperText:
+                                  viewModel.nicknameCheckStatus ==
+                                      CheckStatus.available
+                                  ? '사용할 수 있는 닉네임입니다.'
+                                  : null,
+                              onChanged: viewModel.onNicknameChanged,
                               onFieldSubmitted: (_) =>
                                   _emailFocusNode.requestFocus(),
+                              trailing: MovieLogButton(
+                                label: '중복 확인',
+                                isLoading:
+                                    viewModel.nicknameCheckStatus ==
+                                    CheckStatus.checking,
+                                onPressed:
+                                    nicknameValid && viewModel.canCheckNickname
+                                    ? () => viewModel.checkNickname(
+                                        _nicknameController.text,
+                                      )
+                                    : null,
+                              ),
                             ),
                             const SizedBox(height: 16),
                             LabeledTextField(
@@ -146,9 +173,26 @@ class _SignUpScreenState extends State<SignUpScreen> {
                               validator: _validateEmail,
                               keyboardType: TextInputType.emailAddress,
                               textInputAction: TextInputAction.next,
-                              onChanged: (_) => setState(() {}),
+                              errorText: viewModel.emailErrorText,
+                              helperText:
+                                  viewModel.emailCheckStatus ==
+                                      CheckStatus.available
+                                  ? '사용할 수 있는 이메일입니다.'
+                                  : null,
+                              onChanged: viewModel.onEmailChanged,
                               onFieldSubmitted: (_) =>
                                   _passwordFocusNode.requestFocus(),
+                              trailing: MovieLogButton(
+                                label: '중복 확인',
+                                isLoading:
+                                    viewModel.emailCheckStatus ==
+                                    CheckStatus.checking,
+                                onPressed: emailValid && viewModel.canCheckEmail
+                                    ? () => viewModel.checkEmail(
+                                        _emailController.text,
+                                      )
+                                    : null,
+                              ),
                             ),
                             const SizedBox(height: 16),
                             LabeledTextField(
@@ -178,7 +222,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
                               },
                             ),
                             const SizedBox(height: 16),
-                            SignUpSubmitButton(
+                            // Form 하단 제출 버튼은 부모 최대 너비를 모두 쓴다.
+                            MovieLogButton(
+                              label: '가입하기',
+                              width: double.infinity,
                               onPressed: canSubmit ? _submit : null,
                             ),
                           ],
