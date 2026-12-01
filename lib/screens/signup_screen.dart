@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../data/models/create_member_request.dart';
+import '../view_models/learning_member_session.dart';
 import '../view_models/signup_view_model.dart';
 import '../widgets/common_app_bar.dart';
 import '../widgets/labeled_text_field.dart';
@@ -18,6 +20,13 @@ class SignUpScreen extends StatefulWidget {
 
 class _SignUpScreenState extends State<SignUpScreen> {
   static final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+  // 서버 규칙: 소문자·대문자·숫자·!@#$%^&* 중 특수문자를 각각 하나 이상 포함한다.
+  static final _passwordRules = [
+    RegExp('[a-z]'),
+    RegExp('[A-Z]'),
+    RegExp('[0-9]'),
+    RegExp(r'[!@#$%^&*]'),
+  ];
 
   final _formKey = GlobalKey<FormState>();
 
@@ -47,8 +56,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
       return '닉네임을 입력해주세요.';
     }
 
-    if (nickname.length < 2) {
-      return '닉네임은 2자 이상이어야 합니다.';
+    if (nickname.length < 2 || nickname.length > 12) {
+      return '닉네임은 2~12자여야 합니다.';
     }
 
     return null;
@@ -75,19 +84,47 @@ class _SignUpScreenState extends State<SignUpScreen> {
       return '비밀번호를 입력해주세요.';
     }
 
-    if (password.length < 8) {
-      return '비밀번호는 8자 이상이어야 합니다.';
+    if (password.length < 8 ||
+        !_passwordRules.every((rule) => rule.hasMatch(password))) {
+      return '대문자·소문자·숫자·특수문자(!@#\$%^&*)를 포함해 8자 이상 입력해주세요.';
     }
 
     return null;
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     final isValid = _formKey.currentState?.validate() ?? false;
     if (!isValid) return;
     FocusScope.of(context).unfocus();
-    // 가입 후에는 회원가입 화면으로 돌아오지 않도록 go로 이동
-    context.go('/home');
+
+    final viewModel = context.read<SignUpViewModel>();
+    final session = context.read<LearningMemberSession>();
+    final messenger = ScaffoldMessenger.of(context);
+
+    // 비밀번호는 요청 body로만 보내고 로그나 저장소에 남기지 않는다.
+    await viewModel.submit(
+      CreateMemberRequest(
+        email: _emailController.text,
+        password: _passwordController.text,
+        nickname: _nicknameController.text,
+      ),
+    );
+    if (!mounted) return;
+
+    final memberId = viewModel.createdMemberId;
+    if (viewModel.submitStatus == SubmitStatus.success && memberId != null) {
+      session.setMemberId(memberId);
+      messenger.showSnackBar(
+        SnackBar(content: Text('회원가입이 완료되었습니다. (memberId $memberId)')),
+      );
+      // 가입 후에는 회원가입 화면으로 돌아오지 않도록 go로 이동
+      context.go('/movies');
+      return;
+    }
+    final message = viewModel.snackbarMessage;
+    if (message != null) {
+      messenger.showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   @override
@@ -96,18 +133,19 @@ class _SignUpScreenState extends State<SignUpScreen> {
     final nicknameValid = _validateNickname(_nicknameController.text) == null;
     final emailValid = _validateEmail(_emailController.text) == null;
 
-    // 형식 검증과 서버 중복 확인을 모두 통과해야 가입할 수 있다.
+    // 형식 검증과 서버 중복 확인을 모두 통과하고 제출 중이 아니어야 가입할 수 있다.
     final canSubmit =
         nicknameValid &&
         emailValid &&
         viewModel.nicknameCheckStatus == CheckStatus.available &&
         viewModel.emailCheckStatus == CheckStatus.available &&
-        _passwordController.text.length >= 8 &&
-        _agreedToTerms;
+        _validatePassword(_passwordController.text) == null &&
+        _agreedToTerms &&
+        !viewModel.isSubmitting;
 
-    // 회원가입 화면에서는 뒤로 가기를 막는다.
+    // 제출 중에는 화면을 벗어날 수 없고, 끝나면(성공·실패) 다시 뒤로 갈 수 있다.
     return PopScope(
-      canPop: false,
+      canPop: !viewModel.isSubmitting,
       child: Scaffold(
         appBar: CommonAppBar(
           title: '회원가입',
@@ -203,7 +241,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
                               validator: _validatePassword,
                               obscureText: true,
                               textInputAction: TextInputAction.done,
-                              onChanged: (_) => setState(() {}),
+                              // 로컬 검증을 통과해도 서버가 거부한 값이면 계속 에러로 보인다.
+                              errorText: viewModel.passwordErrorText,
+                              onChanged: (_) {
+                                viewModel.onPasswordChanged();
+                                setState(() {});
+                              },
                               onFieldSubmitted: (_) =>
                                   _passwordFocusNode.unfocus(),
                             ),
@@ -226,6 +269,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                             MovieLogButton(
                               label: '가입하기',
                               width: double.infinity,
+                              isLoading: viewModel.isSubmitting,
                               onPressed: canSubmit ? _submit : null,
                             ),
                           ],

@@ -7,9 +7,11 @@ import '../utils/movie_formatters.dart';
 import 'tmdb_poster_image.dart';
 
 class RatingCard extends StatelessWidget {
-  const RatingCard({super.key, required this.entry});
+  const RatingCard({super.key, required this.entry, this.trailing});
 
   final RatingWithMovie entry;
+  // 카드 오른쪽의 수정·삭제 버튼 또는 선택 CheckBox
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -70,6 +72,7 @@ class RatingCard extends StatelessWidget {
               ],
             ),
           ),
+          ?trailing,
         ],
       ),
     );

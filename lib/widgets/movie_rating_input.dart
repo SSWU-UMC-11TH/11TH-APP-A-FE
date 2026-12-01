@@ -8,10 +8,13 @@ class MovieRatingInput extends StatelessWidget {
     super.key,
     required this.rating,
     required this.onChanged,
+    this.enabled = true,
   });
 
   final double rating;
+  // RatingBar는 항상 double을 주므로 정수 모드에서도 1.0, 2.0 형태로 전달된다.
   final ValueChanged<double> onChanged;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -20,8 +23,10 @@ class MovieRatingInput extends StatelessWidget {
       fit: BoxFit.scaleDown,
       child: RatingBar.builder(
         initialRating: rating,
-        minRating: 0.5,
-        allowHalfRating: true,
+        // v6 서버 score는 1~5 정수라 반 점을 고를 수 없게 한다.
+        minRating: 1,
+        allowHalfRating: false,
+        ignoreGestures: !enabled,
         itemCount: 5,
         itemSize: 40,
         unratedColor: AppColors.lavender,

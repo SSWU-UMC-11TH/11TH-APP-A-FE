@@ -1,7 +1,11 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
-import '../data/services/member_check_service.dart';
+import '../data/models/create_member_request.dart';
+import '../data/services/sign_up_service.dart';
+import 'submit_status.dart';
+
+export 'submit_status.dart';
 
 enum CheckStatus { idle, checking, available, duplicated, error }
 
@@ -23,11 +27,56 @@ class _FieldCheck {
 
 class SignUpViewModel extends ChangeNotifier {
   SignUpViewModel(this._service);
-  final MemberCheckService _service;
+  final SignUpService _service;
 
   final _nickname = _FieldCheck('이미 사용 중인 닉네임입니다.');
   final _email = _FieldCheck('이미 사용 중인 이메일입니다.');
   bool _disposed = false;
+
+  SubmitStatus submitStatus = SubmitStatus.idle;
+  // 가입 성공 응답에서 읽은 실제 ID
+  int? createdMemberId;
+  // 400 중 비밀번호 형식 오류는 입력칸에 붙인다.
+  String? passwordErrorText;
+  // 어느 입력칸에도 붙일 수 없는 오류(409 등)는 Snackbar로 한 번 보여준다.
+  String? snackbarMessage;
+
+  bool get isSubmitting => submitStatus == SubmitStatus.submitting;
+
+  void onPasswordChanged() {
+    if (passwordErrorText == null) return;
+    passwordErrorText = null;
+    notifyListeners();
+  }
+
+  Future<void> submit(CreateMemberRequest request) async {
+    if (isSubmitting) return;
+    submitStatus = SubmitStatus.submitting;
+    createdMemberId = null;
+    passwordErrorText = null;
+    snackbarMessage = null;
+    notifyListeners();
+
+    try {
+      final response = await _service.signUp(request);
+      final id = response.result?.memberId;
+      if (id == null) throw StateError('회원가입 결과에 memberId가 없습니다.');
+      createdMemberId = id;
+      submitStatus = SubmitStatus.success;
+    } on DioException catch (error) {
+      submitStatus = SubmitStatus.error;
+      final message = writeSignUpErrorMessage(error);
+      if (error.response?.statusCode == 400 && message.contains('비밀번호')) {
+        passwordErrorText = message;
+      } else {
+        snackbarMessage = message;
+      }
+    } on StateError {
+      submitStatus = SubmitStatus.error;
+      snackbarMessage = '가입 결과를 확인하지 못했습니다. 새 요청 전에 서버 상태를 확인해 주세요.';
+    }
+    if (!_disposed) notifyListeners();
+  }
 
   CheckStatus get nicknameCheckStatus => _nickname.status;
   String? get nicknameErrorText => _nickname.errorText;
