@@ -8,10 +8,13 @@ class TermsCheckbox extends StatelessWidget {
     super.key,
     required this.value,
     required this.onChanged,
+    this.label = '필수 약관에 동의합니다',
   });
 
   final bool value;
   final ValueChanged<bool> onChanged;
+  // 로그인 화면의 '이메일 저장'처럼 같은 모양의 다른 체크박스에도 재사용한다.
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -42,7 +45,7 @@ class TermsCheckbox extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        const Text('필수 약관에 동의합니다', style: AppTextStyles.bodyLarge),
+        Text(label, style: AppTextStyles.bodyLarge),
       ],
     );
   }

@@ -1,29 +1,34 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
-import '../data/models/tmdb_movie_dto.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../view_models/favorite_detail_view_model.dart';
+import '../view_models/movie_detail_view_model.dart';
 import '../widgets/common_app_bar.dart';
 import '../widgets/detail_action_bar.dart';
+import '../widgets/favorite_button.dart';
 import '../widgets/movie_info_section.dart';
 import '../widgets/rating_dialog.dart';
 import '../widgets/tmdb_poster_image.dart';
 
 class MovieDetailScreen extends StatefulWidget {
-  const MovieDetailScreen({super.key, required this.movie});
-
-  // 목록·홈 카드가 extra로 넘긴 TMDB 영화. 주소만으로 들어오면 null이다.
-  final TmdbMovieDto? movie;
+  const MovieDetailScreen({super.key});
 
   @override
   State<MovieDetailScreen> createState() => _MovieDetailScreenState();
 }
 
 class _MovieDetailScreenState extends State<MovieDetailScreen> {
-  // 즐겨찾기와 내 평점은 API 없이 화면 내부 상태로만 관리한다.
-  bool _isFavorite = false;
-  double _myRating = 0;
+  @override
+  void initState() {
+    super.initState();
+    // build가 아니라 처음 만들어질 때 한 번만 서버의 즐겨찾기 여부를 조회한다.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<FavoriteDetailViewModel>().load();
+    });
+  }
 
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)
@@ -33,29 +38,50 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
       );
   }
 
-  void _toggleFavorite() {
-    setState(() => _isFavorite = !_isFavorite);
-    _showMessage(_isFavorite ? '즐겨찾기에 추가했습니다.' : '즐겨찾기에서 삭제했습니다.');
-  }
+  Future<void> _rateMovie() async {
+    final viewModel = context.read<MovieDetailViewModel>();
+    final favorite = context.read<FavoriteDetailViewModel>();
+    final alreadyFavorite = favorite.isFavorite;
+    // Dialog를 닫고 Snackbar로 보여줄 오류(이미 평점·이미 즐겨찾기·회원 없음)
+    String? closedWithError;
 
-  Future<void> _rateMovie(TmdbMovieDto movie) async {
-    final rating = await showDialog<double>(
+    final saved = await showDialog<bool>(
       context: context,
-      builder: (context) =>
-          RatingDialog(movieId: movie.id, initialRating: _myRating),
+      // 저장 중 바깥 탭으로 닫히는 것도 막는다.
+      barrierDismissible: false,
+      builder: (_) => RatingDialog(
+        // 여부를 확인했고 아직 즐겨찾기하지 않은 영화일 때만 체크박스를 보여준다.
+        showAddToFavorite: favorite.hasLoadedStatus && !alreadyFavorite,
+        onSubmit: (score, comment, addToFavorites) async {
+          // movieId는 ViewModel이 가진 TmdbMovieDto.id를 쓴다.
+          await viewModel.saveRecord(
+            score: score,
+            comment: comment,
+            alreadyFavorite: alreadyFavorite,
+            addToFavorites: addToFavorites,
+          );
+          if (viewModel.submitStatus == SubmitStatus.success) return;
+          if (viewModel.closeDialogOnError) {
+            closedWithError = viewModel.submitMessage;
+            return;
+          }
+          // 입력 오류·네트워크 실패는 Dialog를 열어 둔 채 이유를 보여준다.
+          throw StateError(viewModel.submitMessage ?? '저장에 실패했습니다.');
+        },
+      ),
     );
 
-    if (rating == null || !mounted) return;
-
-    // 평점 API 연동 전까지 전달될 movieId를 로그로 확인한다.
-    debugPrint('[평점] movieId=${movie.id} score=$rating');
-    setState(() => _myRating = rating);
-    _showMessage('평점 ${rating.toStringAsFixed(1)}점을 남겼습니다.');
+    // 저장 요청과 Snackbar 사이에 화면이 사라졌을 수 있다.
+    if (!mounted || saved != true) return;
+    _showMessage(closedWithError ?? '평점을 저장했습니다.');
+    // 통합 저장이나 오류 뒤에는 북마크를 서버 값으로 다시 맞춘다.
+    favorite.load();
   }
 
   @override
   Widget build(BuildContext context) {
-    final movie = widget.movie;
+    final viewModel = context.watch<MovieDetailViewModel>();
+    final movie = viewModel.movie;
 
     return Scaffold(
       appBar: CommonAppBar(
@@ -70,47 +96,47 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
           ),
         ],
       ),
-      body: movie == null
-          ? const Center(child: Text('영화를 찾을 수 없습니다.'))
-          : SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+      body: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AspectRatio(
+              aspectRatio: 2 / 3,
+              child: TmdbPosterImage(posterPath: movie.posterPath),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  AspectRatio(
-                    aspectRatio: 2 / 3,
-                    child: TmdbPosterImage(posterPath: movie.posterPath),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: MovieInfoSection(movie: movie),
-                  ),
-                  const Divider(height: 1, color: AppColors.border),
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '시놉시스',
-                          style: AppTextStyles.titleSmall.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        _Overview(overview: movie.overview),
-                      ],
-                    ),
-                  ),
+                  Expanded(child: MovieInfoSection(movie: movie)),
+                  const SizedBox(width: 8),
+                  const FavoriteButton(),
                 ],
               ),
             ),
-      bottomNavigationBar: movie == null
-          ? null
-          : DetailActionBar(
-              isFavorite: _isFavorite,
-              onFavoriteTap: _toggleFavorite,
-              onRateTap: () => _rateMovie(movie),
+            const Divider(height: 1, color: AppColors.border),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '시놉시스',
+                    style: AppTextStyles.titleSmall.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  _Overview(overview: movie.overview),
+                ],
+              ),
             ),
+          ],
+        ),
+      ),
+      // 상세 화면은 로그인한 상태에서만 열리므로 바로 등록할 수 있다.
+      bottomNavigationBar: DetailActionBar(onRateTap: _rateMovie),
     );
   }
 }

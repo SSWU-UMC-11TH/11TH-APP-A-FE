@@ -22,22 +22,35 @@ class ProfileScreen extends StatelessWidget {
 }
 
 class ProfileBody extends StatelessWidget {
-  const ProfileBody({super.key});
+  const ProfileBody({
+    super.key,
+    this.header = const ProfileHeader(),
+    this.onEditProfile,
+    this.footer,
+  });
+
+  // 마이페이지는 GET me로 받은 닉네임·가입일을 담은 헤더를 넘긴다.
+  final Widget header;
+  final VoidCallback? onEditProfile;
+  // 마이페이지처럼 본문 아래에 메뉴를 덧붙일 때 사용한다.
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
-    return const SingleChildScrollView(
-      padding: EdgeInsets.symmetric(vertical: 24),
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(vertical: 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ProfileHeader(),
-          SizedBox(height: 24),
-          Center(child: EditProfileButton()),
-          SizedBox(height: 32),
-          ProfileStats(),
-          SizedBox(height: 32),
-          FavoriteGenres(),
+          header,
+          const SizedBox(height: 24),
+          Center(child: EditProfileButton(onPressed: onEditProfile)),
+          const SizedBox(height: 32),
+          // 사진·통계·장르는 기존 디자인 예시이며 v7 GET me 응답에는 없다.
+          const ProfileStats(),
+          const SizedBox(height: 32),
+          const FavoriteGenres(),
+          if (footer != null) ...[const SizedBox(height: 24), footer!],
         ],
       ),
     );
