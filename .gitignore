@@ -52,3 +52,8 @@ app.*.map.json
 
 # TMDB 환경변수
 .env
+
+# Android 릴리스 서명키와 비밀번호 — 잃어버리거나 공개되면 안 된다.
+android/key.properties
+*.jks
+*.keystore
