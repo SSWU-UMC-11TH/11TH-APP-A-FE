@@ -2,26 +2,33 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../core/session/session_guard.dart';
 import '../data/models/tmdb_movie_dto.dart';
+import '../data/services/favorite_api_service.dart';
 import '../data/services/member_api_service.dart';
 import '../data/services/rating_api_service.dart';
 import '../data/services/sign_up_service.dart';
 import '../data/services/tmdb_movie_service.dart';
 import '../screens/edit_profile_screen.dart';
+import '../screens/favorites_screen.dart';
 import '../screens/home_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/main_screen.dart';
 import '../screens/movie_detail_loader.dart';
 import '../screens/movie_list_screen.dart';
+import '../screens/movie_search_screen.dart';
 import '../screens/my_page_screen.dart';
 import '../screens/my_ratings_screen.dart';
 import '../screens/signup_screen.dart';
 import '../screens/splash_screen.dart';
 import '../view_models/auth_view_model.dart';
 import '../view_models/edit_profile_view_model.dart';
+import '../view_models/favorite_detail_view_model.dart';
+import '../view_models/favorites_view_model.dart';
 import '../view_models/movie_home_view_model.dart';
 import '../view_models/movie_list_view_model.dart';
 import '../view_models/my_ratings_view_model.dart';
+import '../view_models/paged_movies_view_model.dart';
 import '../view_models/session_ratings_store.dart';
 import '../view_models/signup_view_model.dart';
 import '../widgets/common_app_bar.dart';
@@ -105,14 +112,35 @@ class AppRouter {
             ),
             GoRoute(
               path: '/movies',
-              builder: (context, state) =>
+              // 장르 Chip과 page 목록은 서로 다른 ViewModel이 맡는다.
+              builder: (context, state) => MultiProvider(
+                providers: [
                   ChangeNotifierProvider<MovieListViewModel>(
                     create: (context) =>
-                        MovieListViewModel(context.read<TmdbMovieService>())
-                          ..loadInitial(),
-                    child: const MovieListScreen(),
+                        MovieListViewModel(context.read<TmdbMovieService>()),
                   ),
+                  ChangeNotifierProvider<PagedMoviesViewModel>(
+                    create: (context) => PagedMoviesViewModel(
+                      tmdbApi: context.read<TmdbMovieService>(),
+                    ),
+                  ),
+                ],
+                child: const MovieListScreen(),
+              ),
               routes: [
+                // 정적인 search를 동적인 :movieId보다 먼저 등록해야 영화 id로 해석되지 않는다.
+                GoRoute(
+                  path: 'search',
+                  parentNavigatorKey: rootNavigatorKey,
+                  // 영화 목록과 별도의 인스턴스를 쓴다.
+                  builder: (context, state) =>
+                      ChangeNotifierProvider<PagedMoviesViewModel>(
+                        create: (context) => PagedMoviesViewModel(
+                          tmdbApi: context.read<TmdbMovieService>(),
+                        ),
+                        child: const MovieSearchScreen(),
+                      ),
+                ),
                 GoRoute(
                   // 상세 화면은 NavigationBar 없이 전체 화면으로 표시
                   parentNavigatorKey: rootNavigatorKey,
@@ -127,13 +155,34 @@ class AppRouter {
                         message: '영화 ID가 올바르지 않습니다.',
                       );
                     }
+                    final auth = context.watch<AuthViewModel>();
+                    final member = auth.member;
+                    final guard = context.read<SessionGuard>();
+                    // 내 정보가 준비되고 현재 세션과 일치할 때까지 기다린다.
+                    if (member == null || guard.accountId != member.email) {
+                      return _MemberLoading(
+                        title: 'Cinema Archive',
+                        auth: auth,
+                      );
+                    }
                     // extra는 직접 접근하면 없을 수 있어 id가 같을 때만 쓴다.
                     final extra = state.extra;
-                    return MovieDetailLoader(
-                      movieId: id,
-                      initialMovie: extra is TmdbMovieDto && extra.id == id
-                          ? extra
-                          : null,
+                    return ChangeNotifierProvider<FavoriteDetailViewModel>(
+                      // 계정이나 세션이 바뀌면 이전 사용자의 ViewModel을 버리고 새로 만든다.
+                      key: ValueKey('${member.email}:${guard.generation}'),
+                      create: (context) => FavoriteDetailViewModel(
+                        movieId: id,
+                        favoriteApi: context.read<FavoriteApiService>(),
+                        sessionGuard: guard,
+                        accountId: member.email,
+                        auth: auth,
+                      ),
+                      child: MovieDetailLoader(
+                        movieId: id,
+                        initialMovie: extra is TmdbMovieDto && extra.id == id
+                            ? extra
+                            : null,
+                      ),
                     );
                   },
                 ),
@@ -160,13 +209,46 @@ class AppRouter {
                       ),
                 ),
                 GoRoute(
+                  // 최종 경로: /my/favorites
+                  path: 'favorites',
+                  parentNavigatorKey: rootNavigatorKey,
+                  builder: (context, state) {
+                    final auth = context.watch<AuthViewModel>();
+                    final member = auth.member;
+                    final guard = context.read<SessionGuard>();
+                    if (member == null || guard.accountId != member.email) {
+                      return _MemberLoading(title: '내 즐겨찾기', auth: auth);
+                    }
+                    // 즐겨찾기 API에는 memberId를 보내지 않고 JWT로 구분한다.
+                    // email은 화면 쪽 세션 구분(ValueKey)에만 쓴다.
+                    return ChangeNotifierProvider<FavoritesViewModel>(
+                      key: ValueKey('${member.email}:${guard.generation}'),
+                      create: (context) => FavoritesViewModel(
+                        favoriteApi: context.read<FavoriteApiService>(),
+                        tmdbApi: context.read<TmdbMovieService>(),
+                        sessionGuard: guard,
+                        accountId: member.email,
+                        auth: auth,
+                      ),
+                      child: FavoritesScreen(
+                        onOpenMovie: (movie) async {
+                          await context.push(
+                            '/movies/${movie.id}',
+                            extra: movie,
+                          );
+                        },
+                      ),
+                    );
+                  },
+                ),
+                GoRoute(
                   // 최종 경로: /my/profile/edit
                   path: 'profile/edit',
                   parentNavigatorKey: rootNavigatorKey,
                   builder: (context, state) {
                     final auth = context.watch<AuthViewModel>();
                     if (auth.member == null) {
-                      return _ProfileLoading(auth: auth);
+                      return _MemberLoading(title: '프로필 수정', auth: auth);
                     }
                     return ChangeNotifierProvider<EditProfileViewModel>(
                       create: (context) => EditProfileViewModel(
@@ -193,17 +275,18 @@ class AppRouter {
   }
 }
 
-// 내 정보를 아직 못 불러왔으면 프로필 수정 대신 로딩·재시도를 보여준다.
-class _ProfileLoading extends StatelessWidget {
-  const _ProfileLoading({required this.auth});
+// 내 정보(member)를 아직 못 불러왔거나 세션 연결 전이면 로딩·재시도를 보여준다.
+class _MemberLoading extends StatelessWidget {
+  const _MemberLoading({required this.title, required this.auth});
 
+  final String title;
   final AuthViewModel auth;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: CommonAppBar(
-        title: '프로필 수정',
+        title: title,
         centerTitle: true,
         onBack: () => Navigator.maybePop(context),
       ),

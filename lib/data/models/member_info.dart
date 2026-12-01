@@ -1,6 +1,6 @@
 import 'common_response.dart';
 
-// GET·PATCH /v7/members/me 의 result. memberId는 포함되지 않는다.
+// GET·PATCH /v8/members/me 의 result. memberId는 포함되지 않는다.
 class MemberInfo {
   const MemberInfo({
     required this.email,

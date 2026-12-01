@@ -61,7 +61,8 @@ Future<void> _onEditPressed(BuildContext context, RatingDto rating) async {
       initialScore: rating.score,
       // null이면 TextField가 빈 칸으로 시작한다.
       initialComment: rating.comment,
-      onSubmit: (score, comment) => viewModel.updateRating(
+      // 평점 수정은 기존 PATCH를 그대로 쓰고 즐겨찾기 체크박스는 보이지 않는다.
+      onSubmit: (score, comment, _) => viewModel.updateRating(
         ratingId: rating.ratingId,
         score: score,
         comment: comment,

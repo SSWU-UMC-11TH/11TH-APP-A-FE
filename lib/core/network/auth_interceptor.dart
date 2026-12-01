@@ -7,12 +7,28 @@ class AuthInterceptor extends Interceptor {
   AuthInterceptor(this._storage);
   final TokenStorage _storage;
 
+  static final _favoriteMoviePath = RegExp(r'^/v8/favorites/[1-9]\d*$');
+
   bool _isProtected(RequestOptions options) {
+    // MovieLog 서버가 아닌 곳(TMDB 등)에는 JWT를 붙이지 않는다.
+    if (options.uri.host != 'workbook.devnoco.com') return false;
     final path = options.uri.path;
-    return options.uri.host == 'workbook.devnoco.com' &&
-        (path == '/v7/members/me' ||
-            path == '/v7/ratings' ||
-            path.startsWith('/v7/ratings/'));
+    final method = options.method.toUpperCase();
+
+    // 로그인·회원가입·중복 확인·유저별 평점 조회는 보호 요청이 아니다.
+    final memberOrRating =
+        path == '/v8/members/me' ||
+        path == '/v8/ratings' ||
+        path.startsWith('/v8/ratings/');
+    // 즐겨찾기: 등록(POST)·목록(GET) / 여부 조회(GET)·해제(DELETE)
+    final favorites =
+        (path == '/v8/favorites' && (method == 'GET' || method == 'POST')) ||
+        (_favoriteMoviePath.hasMatch(path) &&
+            (method == 'GET' || method == 'DELETE'));
+    // 평점·즐겨찾기 통합 저장(Challenge)
+    final movieRecord = path == '/v8/movie-records' && method == 'POST';
+
+    return memberOrRating || favorites || movieRecord;
   }
 
   @override

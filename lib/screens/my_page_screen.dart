@@ -50,12 +50,22 @@ class MyPageScreen extends StatelessWidget {
               subtitle: '${formatDate(member.createdAt)} 가입',
             ),
             onEditProfile: () => context.push('/my/profile/edit'),
-            footer: ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text('내가 등록한 평점', style: AppTextStyles.bodyLarge),
-              trailing: const Icon(Icons.chevron_right),
-              // push로 열어야 뒤로 가기 시 마이페이지로 돌아온다.
-              onTap: () => context.push('/my/ratings'),
+            footer: Column(
+              children: [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('내가 등록한 평점', style: AppTextStyles.bodyLarge),
+                  trailing: const Icon(Icons.chevron_right),
+                  // push로 열어야 뒤로 가기 시 마이페이지로 돌아온다.
+                  onTap: () => context.push('/my/ratings'),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('내 즐겨찾기', style: AppTextStyles.bodyLarge),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/my/favorites'),
+                ),
+              ],
             ),
           ),
         },

@@ -15,13 +15,18 @@ class RatingDialog extends StatefulWidget {
     super.key,
     this.initialScore = 0,
     this.initialComment,
+    this.showAddToFavorite = false,
     required this.onSubmit,
   });
 
   final int initialScore;
   final String? initialComment;
+  // 상세 화면에서 아직 즐겨찾기하지 않은 영화일 때만 체크박스를 보여준다(Challenge).
+  final bool showAddToFavorite;
   // 예외를 던지면 저장 실패로 보고 입력을 유지한 채 다시 시도하게 한다.
-  final Future<void> Function(int score, String? comment) onSubmit;
+  // 체크박스가 보이지 않으면 addToFavorites는 항상 false다.
+  final Future<void> Function(int score, String? comment, bool addToFavorites)
+  onSubmit;
 
   @override
   State<RatingDialog> createState() => _RatingDialogState();
@@ -36,6 +41,7 @@ class _RatingDialogState extends State<RatingDialog> {
     text: widget.initialComment ?? '',
   );
   bool _isSubmitting = false;
+  bool _addToFavorites = false;
   String? _errorText;
 
   @override
@@ -57,7 +63,11 @@ class _RatingDialogState extends State<RatingDialog> {
     });
 
     try {
-      await widget.onSubmit(_score, trimmed.isEmpty ? null : trimmed);
+      await widget.onSubmit(
+        _score,
+        trimmed.isEmpty ? null : trimmed,
+        widget.showAddToFavorite && _addToFavorites,
+      );
       if (!mounted) return;
       Navigator.pop(context, true);
     } catch (error) {
@@ -127,6 +137,21 @@ class _RatingDialogState extends State<RatingDialog> {
                   ),
                 ),
               ),
+              if (widget.showAddToFavorite)
+                CheckboxListTile(
+                  value: _addToFavorites,
+                  onChanged: _isSubmitting
+                      ? null
+                      : (value) =>
+                            setState(() => _addToFavorites = value ?? false),
+                  title: const Text(
+                    '즐겨찾기에도 추가',
+                    style: AppTextStyles.bodyLarge,
+                  ),
+                  activeColor: AppColors.violet,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                ),
               if (_errorText != null) ...[
                 const SizedBox(height: 4),
                 Text(

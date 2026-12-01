@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../models/common_response.dart';
+import '../models/movie_record_models.dart';
 import '../models/rating_dto.dart';
 import '../models/rating_request.dart';
 
@@ -33,13 +34,13 @@ class RatingApiService {
 
   // 공개 조회: 직접 배열, 토큰 없음
   Future<List<RatingDto>> fetchMemberRatings(int memberId) async {
-    final response = await _publicDio.get('/v7/members/$memberId/ratings');
+    final response = await _publicDio.get('/v8/members/$memberId/ratings');
     return parseRatingList(response.data);
   }
 
   // memberId는 path·body 어디에도 넣지 않는다. 사용자는 토큰으로 식별된다.
   Future<RatingDto> createRating(CreateRatingRequest request) async {
-    final response = await _authDio.post('/v7/ratings', data: request.toJson());
+    final response = await _authDio.post('/v8/ratings', data: request.toJson());
     return parseRatingResult(response.data);
   }
 
@@ -50,15 +51,32 @@ class RatingApiService {
     String? comment,
   }) async {
     final response = await _authDio.patch(
-      '/v7/ratings/$ratingId',
+      '/v8/ratings/$ratingId',
       data: {'score': score, 'comment': comment},
     );
     return parseRatingResult(response.data);
   }
 
+  // 평점과 즐겨찾기를 한 트랜잭션으로 저장한다. 하나라도 실패하면 둘 다 저장되지 않는다.
+  Future<MovieRecordResult> createMovieRecord(
+    MovieRecordRequest request,
+  ) async {
+    final response = await _authDio.post(
+      '/v8/movie-records',
+      data: request.toJson(),
+    );
+    final body = CommonResponse<MovieRecordResult>.fromJson(
+      response.data as Map<String, dynamic>,
+      MovieRecordResult.fromJson,
+    );
+    final result = body.result;
+    if (result == null) throw StateError('영화 기록 result가 없습니다.');
+    return result;
+  }
+
   // v7 삭제 성공은 204가 아니라 result가 null인 200이다.
   Future<void> deleteRating(int ratingId) async {
-    final response = await _authDio.delete('/v7/ratings/$ratingId');
+    final response = await _authDio.delete('/v8/ratings/$ratingId');
     if (response.statusCode != 200) {
       throw StateError('예상하지 못한 삭제 응답: ${response.statusCode}');
     }
