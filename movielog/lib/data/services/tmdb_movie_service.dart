@@ -7,7 +7,7 @@ import '../models/tmdb_movie_page.dart';
 /// TMDB와 직접 통신하는 Service.
 ///
 /// HTTP 요청과 JSON → DTO 변환만 담당하고 상태를 갖지 않는다.
-/// "인기 5개", "최대 30개", "선택된 장르" 같은 화면 정책은 ViewModel이 정한다.
+/// "인기 5개", "다음 page", "선택된 장르" 같은 화면 정책은 ViewModel이 정한다.
 class TmdbMovieService {
   TmdbMovieService(this._dio);
 
@@ -35,6 +35,23 @@ class TmdbMovieService {
         'include_video': false,
         // "전체"(null)일 때는 with_genres를 보내지 않는다.
         'with_genres': ?genreId,
+      },
+    );
+    return TmdbMoviePageDto.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  /// 검색어로 영화를 한 page 조회한다. 빈 검색어는 ViewModel이 먼저 막아 여기까지 오지 않는다.
+  Future<TmdbMoviePageDto> searchMovies({
+    required int page,
+    required String query,
+  }) async {
+    final response = await _dio.get(
+      '/search/movie',
+      queryParameters: {
+        'query': query,
+        'page': page,
+        'language': 'ko-KR',
+        'include_adult': false,
       },
     );
     return TmdbMoviePageDto.fromJson(response.data as Map<String, dynamic>);

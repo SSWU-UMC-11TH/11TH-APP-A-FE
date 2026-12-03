@@ -2,26 +2,33 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../core/session/session_guard.dart';
+import '../data/models/member_info.dart';
 import '../data/models/tmdb_movie_dto.dart';
+import '../data/services/favorite_api_service.dart';
 import '../data/services/member_api_service.dart';
 import '../data/services/rating_api_service.dart';
 import '../data/services/sign_up_service.dart';
 import '../data/services/tmdb_movie_service.dart';
 
 import '../screens/edit_profile_screen.dart';
+import '../screens/favorites_screen.dart';
 import '../screens/home_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/main_screen.dart';
 import '../screens/movie_detail_loader.dart';
 import '../screens/movie_list_screen.dart';
+import '../screens/movie_search_screen.dart';
 import '../screens/my_ratings_screen.dart';
 import '../screens/profile_screen.dart';
 import '../screens/sign_up_screen.dart';
 import '../screens/splash_screen.dart';
 import '../view_models/auth_view_model.dart';
 import '../view_models/edit_profile_view_model.dart';
+import '../view_models/favorite_detail_view_model.dart';
+import '../view_models/favorites_view_model.dart';
 import '../view_models/movie_home_view_model.dart';
-import '../view_models/movie_list_view_model.dart';
+import '../view_models/paged_movies_view_model.dart';
 import '../view_models/my_ratings_view_model.dart';
 import '../view_models/session_ratings_store.dart';
 import '../view_models/sign_up_view_model.dart';
@@ -94,6 +101,24 @@ class AppRouter {
                 child: const SignUpScreen(),
               ),
         ),
+        // 검색 화면도 NavigationBar 없이 root Navigator에 띄운다.
+        // go_router는 등록 순서대로 매칭하므로 정적인 /movies/search를 동적인 /movies/:movieId보다
+        // 먼저 등록한다. 순서가 바뀌면 "search"가 영화 ID로 해석된다.
+        GoRoute(
+          path: '/movies/search',
+          builder: (BuildContext context, GoRouterState state) =>
+              ChangeNotifierProvider<PagedMoviesViewModel>(
+                // 영화 목록과는 별도의 인스턴스. 화면을 떠나면 검색 결과도 함께 사라진다.
+                create: (BuildContext context) => PagedMoviesViewModel(
+                  tmdbApi: context.read<TmdbMovieService>(),
+                ),
+                child: MovieSearchScreen(
+                  onOpenMovie: (TmdbMovieDto movie) async {
+                    await context.push('/movies/${movie.id}', extra: movie);
+                  },
+                ),
+              ),
+        ),
         // 상세 화면은 NavigationBar 없이 전체 화면으로 보여주므로 ShellRoute 밖에 둔다.
         // movieId는 URL 식별자이고, 화면에 넘길 TmdbMovieDto는 state.extra에서 꺼낸다.
         // extra가 없거나(직접 접근·Deep Link) id가 다르면 Loader가 TMDB로 다시 조회한다.
@@ -105,13 +130,38 @@ class AppRouter {
               return const MovieDetailFailure(message: '영화 ID가 올바르지 않습니다.');
             }
             final Object? extra = state.extra;
-            return MovieDetailLoader(
-              // 같은 Route 안에서 movieId만 바뀌어도 이전 영화의 State·ViewModel을 재사용하지 않는다.
-              key: ValueKey<int>(id),
-              movieId: id,
-              initialMovie: extra is TmdbMovieDto && extra.id == id
-                  ? extra
-                  : null,
+            return _SessionScoped(
+              title: '영화 상세',
+              builder:
+                  (
+                    MemberInfo member,
+                    SessionGuard guard,
+                    AuthViewModel auth,
+                  ) => ChangeNotifierProvider<FavoriteDetailViewModel>(
+                    // 계정이나 세션이 바뀌면 이전 사용자의 즐겨찾기 상태를 버리고 새로 만든다.
+                    key: ValueKey<String>(
+                      'favorite-detail:$id:${member.email}:${guard.generation}',
+                    ),
+                    create: (BuildContext context) {
+                      final int version = auth.sessionVersion;
+                      return FavoriteDetailViewModel(
+                        movieId: id,
+                        favoriteApi: context.read<FavoriteApiService>(),
+                        sessionGuard: guard,
+                        accountId: member.email,
+                        onSessionExpired: () =>
+                            auth.expireSession(version: version),
+                      );
+                    },
+                    child: MovieDetailLoader(
+                      // 같은 Route 안에서 movieId만 바뀌어도 이전 영화의 State·ViewModel을 재사용하지 않는다.
+                      key: ValueKey<int>(id),
+                      movieId: id,
+                      initialMovie: extra is TmdbMovieDto && extra.id == id
+                          ? extra
+                          : null,
+                    ),
+                  ),
             );
           },
         ),
@@ -137,10 +187,14 @@ class AppRouter {
             ),
             GoRoute(
               path: '/movies',
+              // 9주차: 첫 page만 불러오고 스크롤로 다음 page를 붙인다(5주차 30개 수집 방식 대체).
               builder: (BuildContext context, GoRouterState state) =>
-                  ChangeNotifierProvider<MovieListViewModel>(
+                  ChangeNotifierProvider<PagedMoviesViewModel>(
                     create: (BuildContext context) =>
-                        MovieListViewModel(context.read<TmdbMovieService>())
+                        PagedMoviesViewModel(
+                            tmdbApi: context.read<TmdbMovieService>(),
+                          )
+                          ..loadGenres()
                           ..loadInitial(),
                     child: const MovieListScreen(),
                   ),
@@ -167,12 +221,53 @@ class AppRouter {
                       ),
                 ),
                 GoRoute(
+                  path: 'favorites', // 최종 경로: /my/favorites
+                  // root Navigator 위에 띄워 NavigationBar를 가린다.
+                  parentNavigatorKey: rootNavigatorKey,
+                  // 즐겨찾기 API에는 memberId를 보내지 않는다(JWT로 구분).
+                  // email은 화면 쪽 세션 구분(ValueKey·SessionGuard)에만 쓴다.
+                  builder: (BuildContext context, GoRouterState state) =>
+                      _SessionScoped(
+                        title: '내 즐겨찾기',
+                        builder:
+                            (
+                              MemberInfo member,
+                              SessionGuard guard,
+                              AuthViewModel auth,
+                            ) => ChangeNotifierProvider<FavoritesViewModel>(
+                              key: ValueKey<String>(
+                                'favorites:${member.email}:${guard.generation}',
+                              ),
+                              create: (BuildContext context) {
+                                final int version = auth.sessionVersion;
+                                return FavoritesViewModel(
+                                  favoriteApi: context
+                                      .read<FavoriteApiService>(),
+                                  tmdbApi: context.read<TmdbMovieService>(),
+                                  sessionGuard: guard,
+                                  accountId: member.email,
+                                  onSessionExpired: () =>
+                                      auth.expireSession(version: version),
+                                );
+                              },
+                              child: FavoritesScreen(
+                                onOpenMovie: (TmdbMovieDto movie) async {
+                                  await context.push(
+                                    '/movies/${movie.id}',
+                                    extra: movie,
+                                  );
+                                },
+                              ),
+                            ),
+                      ),
+                ),
+                GoRoute(
                   path: 'profile/edit', // 최종 경로: /my/profile/edit
                   parentNavigatorKey: rootNavigatorKey,
                   builder: (BuildContext context, GoRouterState state) {
                     final AuthViewModel auth = context.watch<AuthViewModel>();
                     if (auth.member == null) {
-                      return _ProfileEditPending(auth: auth);
+                      return _MemberPending(title: '프로필 수정', auth: auth);
                     }
                     return ChangeNotifierProvider<EditProfileViewModel>(
                       create: (BuildContext context) => EditProfileViewModel(
@@ -200,21 +295,69 @@ class AppRouter {
   }
 }
 
-/// URL로 프로필 수정에 바로 들어와 아직 내 정보가 없을 때의 화면.
-class _ProfileEditPending extends StatelessWidget {
-  const _ProfileEditPending({required this.auth});
+/// 사용자별 화면(내 즐겨찾기·영화 상세)을 현재 로그인 세션에 묶는다.
+///
+/// 내 정보(GET me)가 준비되고 [SessionGuard]가 그 email로 세션을 시작한 뒤에만 [builder]를 부른다.
+/// 그 전에는 로딩(실패하면 다시 시도)을 보여 준다. [builder]는 `ValueKey(email:generation)`을
+/// 지정한 Provider를 돌려줘서, 계정이나 세션이 바뀌면 이전 사용자의 ViewModel을 버리게 한다.
+class _SessionScoped extends StatelessWidget {
+  const _SessionScoped({required this.title, required this.builder});
 
-  final AuthViewModel auth;
+  final String title;
+  final Widget Function(
+    MemberInfo member,
+    SessionGuard guard,
+    AuthViewModel auth,
+  )
+  builder;
 
   @override
   Widget build(BuildContext context) {
+    final AuthViewModel auth = context.watch<AuthViewModel>();
+    final SessionGuard guard = context.read<SessionGuard>();
+    final MemberInfo? member = auth.member;
+    if (member == null || guard.accountId != member.email) {
+      return _MemberPending(title: title, auth: auth);
+    }
+    return builder(member, guard, auth);
+  }
+}
+
+/// URL로 바로 들어와 아직 내 정보가 없을 때의 화면.
+///
+/// 아무도 내 정보를 불러오고 있지 않으면 한 번 요청하고, 실패하면 다시 시도 버튼을 보여 준다.
+class _MemberPending extends StatefulWidget {
+  const _MemberPending({required this.title, required this.auth});
+
+  final String title;
+  final AuthViewModel auth;
+
+  @override
+  State<_MemberPending> createState() => _MemberPendingState();
+}
+
+class _MemberPendingState extends State<_MemberPending> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final AuthViewModel auth = widget.auth;
+      // loadMember는 이미 member가 있거나 불러오는 중이면 아무것도 하지 않는다.
+      if (auth.memberStatus == MemberLoadStatus.idle) auth.loadMember();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AuthViewModel auth = widget.auth;
     return Scaffold(
-      appBar: AppBar(centerTitle: true, title: const Text('프로필 수정')),
+      appBar: AppBar(centerTitle: true, title: Text(widget.title)),
       body: Center(
         child: auth.memberStatus == MemberLoadStatus.error
             ? MovieLogButton(
-                label: '다시 시도',
-                width: 140,
+                label: '내 정보 다시 조회',
+                width: 180,
                 onPressed: () => auth.loadMember(force: true),
               )
             : const CircularProgressIndicator(),

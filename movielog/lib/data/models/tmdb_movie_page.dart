@@ -1,9 +1,9 @@
 import 'tmdb_movie_dto.dart';
 
-/// Popular·Discover가 돌려주는 페이지 응답.
+/// Popular·Discover·Search가 돌려주는 페이지 응답.
 ///
 /// 영화 배열과 함께 `page`, `total_pages`를 보관해
-/// 다음 페이지 요청 여부와 최대 30개 수집 종료 조건을 판단한다.
+/// 더 보기에서 다음 page를 요청할 수 있는지 판단한다.
 class TmdbMoviePageDto {
   const TmdbMoviePageDto({
     required this.page,

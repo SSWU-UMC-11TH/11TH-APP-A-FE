@@ -27,7 +27,12 @@ class MovieSummary extends StatelessWidget {
           Text(year, style: Theme.of(context).textTheme.bodySmall),
         ],
         const SizedBox(height: 12),
-        Row(
+        // 9주차부터 오른쪽에 즐겨찾기 버튼이 붙어 폭이 좁아지므로,
+        // 한 줄에 다 들어가지 않으면 "/ 10 (TMDB)"를 다음 줄로 내린다(Row overflow 방지).
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
           children: <Widget>[
             // TMDB 평점은 10점 만점이므로 별 5개에 맞춰 절반으로 표시한다.
             RatingBarIndicator(
@@ -38,17 +43,24 @@ class MovieSummary extends StatelessWidget {
                 return const Icon(Icons.star, color: AppColors.star);
               },
             ),
-            const SizedBox(width: 8),
-            Text(
-              movie.voteAverage.toStringAsFixed(1),
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-                color: AppColors.title,
+            Text.rich(
+              TextSpan(
+                children: <InlineSpan>[
+                  TextSpan(
+                    text: movie.voteAverage.toStringAsFixed(1),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.title,
+                    ),
+                  ),
+                  TextSpan(
+                    text: ' / 10 (TMDB)',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
               ),
             ),
-            const SizedBox(width: 4),
-            Text('/ 10 (TMDB)', style: Theme.of(context).textTheme.bodySmall),
           ],
         ),
         if (myRating != null) ...<Widget>[

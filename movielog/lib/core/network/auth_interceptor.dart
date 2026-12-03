@@ -14,13 +14,34 @@ class AuthInterceptor extends Interceptor {
 
   final TokenStorage _storage;
 
-  /// 토큰이 필요한 v7 보호 API인지 판단한다. 공개 유저별 평점 조회는 포함하지 않는다.
-  static bool isProtected(Uri uri) {
+  static final RegExp _favoriteByMovieId = RegExp(r'^/v8/favorites/[1-9]\d*$');
+
+  /// 토큰이 필요한 v8 보호 API인지 판단한다.
+  ///
+  /// 로그인·회원가입·중복 확인·공개 유저별 평점 조회는 포함하지 않는다.
+  /// 즐겨찾기는 명세에 있는 method만 보호 요청으로 본다.
+  static bool isProtected(Uri uri, {String method = 'GET'}) {
+    // MovieLog 서버가 아닌 곳(TMDB 등)에는 JWT를 붙이지 않는다.
+    if (uri.host != movieLogHost) return false;
     final path = uri.path;
-    return uri.host == movieLogHost &&
-        (path == '/v7/members/me' ||
-            path == '/v7/ratings' ||
-            path.startsWith('/v7/ratings/'));
+    final upper = method.toUpperCase();
+
+    // 8주차의 /v7 경로를 /v8로 바꾼 내 정보·평점 쓰기
+    final memberAndRatings =
+        path == '/v8/members/me' ||
+        path == '/v8/ratings' ||
+        path.startsWith('/v8/ratings/');
+
+    // 9주차 즐겨찾기: 등록(POST)·목록(GET) / 여부 조회(GET)·해제(DELETE)
+    final favorites =
+        (path == '/v8/favorites' && (upper == 'GET' || upper == 'POST')) ||
+        (_favoriteByMovieId.hasMatch(path) &&
+            (upper == 'GET' || upper == 'DELETE'));
+
+    // 평점·즐겨찾기 통합 저장(Challenge)
+    final movieRecord = path == '/v8/movie-records' && upper == 'POST';
+
+    return memberAndRatings || favorites || movieRecord;
   }
 
   @override
@@ -28,7 +49,7 @@ class AuthInterceptor extends Interceptor {
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
-    if (!isProtected(options.uri)) {
+    if (!isProtected(options.uri, method: options.method)) {
       handler.next(options);
       return;
     }

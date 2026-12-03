@@ -27,13 +27,13 @@ List<RatingDto> parseRatingList(Object? data) {
       .toList();
 }
 
-/// 자체 백엔드(v7)의 평점 API를 호출하는 Service.
+/// 자체 백엔드(v8)의 평점 API를 호출하는 Service.
 ///
 /// 메서드마다 다른 Client를 쓴다.
-/// - 공개 조회 GET `/v7/members/{memberId}/ratings`: 공개용 Client, 200 + 직접 배열
-/// - 등록 POST `/v7/ratings`: 보호용 Client, 201 + result Rating
-/// - 수정 PATCH `/v7/ratings/{ratingId}`: 보호용 Client, 200 + result Rating
-/// - 삭제 DELETE `/v7/ratings/{ratingId}`: 보호용 Client, 200 + result null (v6의 204 아님)
+/// - 공개 조회 GET `/v8/members/{memberId}/ratings`: 공개용 Client, 200 + 직접 배열
+/// - 등록 POST `/v8/ratings`: 보호용 Client, 201 + result Rating
+/// - 수정 PATCH `/v8/ratings/{ratingId}`: 보호용 Client, 200 + result Rating
+/// - 삭제 DELETE `/v8/ratings/{ratingId}`: 보호용 Client, 200 + result null (v6의 204 아님)
 ///
 /// v6와 달리 보호 요청의 path·body에 memberId가 없다. 서버가 토큰으로 회원을 식별한다.
 class RatingApiService {
@@ -44,15 +44,15 @@ class RatingApiService {
 
   /// 공개 API라 memberId path를 유지한다.
   ///
-  /// v7 로그인·내 정보 응답에는 memberId가 없어서 "로그인한 내 평점 전체"를
+  /// v8 로그인·내 정보 응답에는 memberId가 없어서 "로그인한 내 평점 전체"를
   /// 이 API로 복원할 수 없다. 명세에 없는 JWT claim으로 memberId를 추정하지 않는다.
   Future<List<RatingDto>> fetchMemberRatings(int memberId) async {
-    final response = await _publicDio.get('/v7/members/$memberId/ratings');
+    final response = await _publicDio.get('/v8/members/$memberId/ratings');
     return parseRatingList(response.data);
   }
 
   Future<RatingDto> createRating(CreateRatingRequest request) async {
-    final response = await _authDio.post('/v7/ratings', data: request.toJson());
+    final response = await _authDio.post('/v8/ratings', data: request.toJson());
     return parseRatingResult(response.data);
   }
 
@@ -64,14 +64,14 @@ class RatingApiService {
     String? comment,
   }) async {
     final response = await _authDio.patch(
-      '/v7/ratings/$ratingId',
+      '/v8/ratings/$ratingId',
       data: UpdateRatingRequest(score: score, comment: comment).toJson(),
     );
     return parseRatingResult(response.data);
   }
 
   Future<void> deleteRating(int ratingId) async {
-    final response = await _authDio.delete('/v7/ratings/$ratingId');
+    final response = await _authDio.delete('/v8/ratings/$ratingId');
     if (response.statusCode != 200) {
       throw StateError('예상하지 못한 삭제 응답: ${response.statusCode}');
     }
@@ -92,9 +92,17 @@ String writeErrorMessage(DioException error) {
 
 /// 평점 쓰기 실패를 Dialog까지 전달하는 예외. [message]는 화면에 그대로 보여준다.
 class RatingWriteException implements Exception {
-  const RatingWriteException(this.message, {this.code});
+  const RatingWriteException(
+    this.message, {
+    this.code,
+    this.closeDialog = false,
+  });
 
   final String message;
+
+  /// true면 Dialog를 닫고 호출부가 Snackbar로 안내한다(409·회원 없음처럼 다시 저장해도 소용없는 경우).
+  /// false면 Dialog를 열어 둔 채 입력을 유지하고 Dialog 안에 이유를 보여 준다.
+  final bool closeDialog;
 
   /// 서버 공통 응답의 code(`RATING403_1` 등). 통신 자체가 실패했으면 null.
   final String? code;

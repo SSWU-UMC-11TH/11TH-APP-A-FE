@@ -18,13 +18,13 @@ import '../widgets/rating_dialog.dart';
 /// 직접 API를 부르지 않고 [MyRatingsViewModel]의 상태를 그대로 그린다.
 /// root Navigator 위에 열리므로 하단 NavigationBar가 없다.
 ///
-/// 8주차: v7에는 토큰 기반 내 평점 목록 GET이 없으므로, 이번 로그인 세션에서
-/// 등록한 평점(등록 response의 Rating)만 보여주고 v7 PATCH/DELETE로 수정·삭제한다.
+/// 8주차: v8에는 토큰 기반 내 평점 목록 GET이 없으므로, 이번 로그인 세션에서
+/// 등록한 평점(등록 response의 Rating)만 보여주고 v8 PATCH/DELETE로 수정·삭제한다.
 /// 7주차부터 카드별 수정·삭제를, Challenge로 상단 "편집"의 다중 선택 삭제를 지원한다.
 class MyRatingsScreen extends StatelessWidget {
   const MyRatingsScreen({super.key});
 
-  /// 재시작 뒤 기존 내 평점 전체 복원은 v7 계약상 지원하지 않는다는 안내.
+  /// 재시작 뒤 기존 내 평점 전체 복원은 v8 계약상 지원하지 않는다는 안내.
   static const String sessionNotice =
       '이번 로그인 세션에서 등록한 평점만 표시돼요. 앱을 다시 시작하면 목록이 비어요.';
 
@@ -126,7 +126,8 @@ Future<void> onEditPressed(BuildContext context, RatingDto rating) async {
       title: '평점을 수정해 주세요',
       initialScore: rating.score,
       initialComment: rating.comment, // null이면 TextField가 빈 칸으로 시작한다.
-      onSubmit: (int score, String? comment) => viewModel.updateRating(
+      // 평점 수정은 체크박스를 보이지 않으므로 addToFavorites는 쓰지 않고 기존 PATCH를 그대로 쓴다.
+      onSubmit: (int score, String? comment, bool _) => viewModel.updateRating(
         ratingId: rating.ratingId,
         score: score,
         comment: comment,

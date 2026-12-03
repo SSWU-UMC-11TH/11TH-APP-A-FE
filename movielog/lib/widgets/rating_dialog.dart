@@ -15,6 +15,12 @@ import 'movielog_button.dart';
 /// - 취소하면 [onSubmit]을 호출하지 않고 `false`를 돌려준다(API 요청 없음).
 /// - [onSubmit]이 예외를 던지면 닫히지 않고, 입력을 유지한 채 오류 문구를 보여준다.
 ///
+/// - [onSubmit]이 `closeDialog: true`인 [RatingWriteException]을 던지면 `false`로 닫힌다.
+///   호출부가 Snackbar로 이유를 안내한다.
+///
+/// 9주차 Challenge: [showAddToFavorite]가 true면 코멘트 아래 "즐겨찾기에도 추가" 체크박스를 보여 준다.
+/// 평점 수정에서도 같은 Dialog를 쓰므로 기본값은 false이고, 이때 addToFavorites는 늘 false다.
+///
 /// 저장 중 바깥 탭까지 막으려면 호출부의 showDialog에 `barrierDismissible: false`를 함께 준다.
 class RatingDialog extends StatefulWidget {
   const RatingDialog({
@@ -22,6 +28,7 @@ class RatingDialog extends StatefulWidget {
     this.initialScore = 0,
     this.initialComment,
     this.title = '영화는 어떠셨나요?',
+    this.showAddToFavorite = false,
     required this.onSubmit,
   });
 
@@ -33,8 +40,12 @@ class RatingDialog extends StatefulWidget {
 
   final String title;
 
-  /// 빈 코멘트는 null로 바꿔 전달한다.
-  final Future<void> Function(int score, String? comment) onSubmit;
+  /// 상세 화면의 "평점 남기기"에서 아직 즐겨찾기하지 않은 영화일 때만 true.
+  final bool showAddToFavorite;
+
+  /// 빈 코멘트는 null로 바꿔 전달한다. 체크박스가 보이지 않으면 addToFavorites는 false다.
+  final Future<void> Function(int score, String? comment, bool addToFavorites)
+  onSubmit;
 
   @override
   State<RatingDialog> createState() => _RatingDialogState();
@@ -48,6 +59,7 @@ class _RatingDialogState extends State<RatingDialog> {
     text: widget.initialComment ?? '',
   );
   bool _isSubmitting = false;
+  bool _addToFavorite = false;
   String? _errorText;
 
   static const String _fallbackErrorText = '저장하지 못했습니다. 잠시 후 다시 시도해 주세요.';
@@ -71,11 +83,19 @@ class _RatingDialogState extends State<RatingDialog> {
     });
 
     try {
-      await widget.onSubmit(_score, trimmed.isEmpty ? null : trimmed);
+      await widget.onSubmit(
+        _score,
+        trimmed.isEmpty ? null : trimmed,
+        widget.showAddToFavorite && _addToFavorite,
+      );
       if (!mounted) return;
       Navigator.pop(context, true);
     } catch (error) {
       if (!mounted) return;
+      if (error is RatingWriteException && error.closeDialog) {
+        Navigator.pop(context, false);
+        return;
+      }
       // 실패해도 _isSubmitting을 되돌려야 다시 시도할 수 있다. 입력값은 그대로 둔다.
       setState(() {
         _isSubmitting = false;
@@ -128,6 +148,22 @@ class _RatingDialogState extends State<RatingDialog> {
                 textInputAction: TextInputAction.newline,
                 decoration: const InputDecoration(hintText: '코멘트를 남겨보세요 (선택)'),
               ),
+              if (widget.showAddToFavorite)
+                CheckboxListTile(
+                  value: _addToFavorite,
+                  onChanged: _isSubmitting
+                      ? null
+                      : (bool? value) =>
+                            setState(() => _addToFavorite = value ?? false),
+                  title: const Text(
+                    '즐겨찾기에도 추가',
+                    style: TextStyle(fontSize: 14, color: AppColors.title),
+                  ),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  activeColor: AppColors.primary,
+                ),
               if (_errorText != null) ...<Widget>[
                 const SizedBox(height: 4),
                 Text(

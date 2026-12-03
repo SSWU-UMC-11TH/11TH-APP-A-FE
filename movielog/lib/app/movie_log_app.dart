@@ -6,10 +6,14 @@ import 'package:provider/provider.dart';
 
 import '../core/network/movie_log_client.dart';
 import '../core/network/tmdb_client.dart';
+import '../core/session/auth_session_bridge.dart';
+import '../core/session/session_guard.dart';
 import '../core/storage/saved_email_store.dart';
 import '../core/storage/token_storage.dart';
 import '../data/services/auth_api_service.dart';
+import '../data/services/favorite_api_service.dart';
 import '../data/services/member_api_service.dart';
+import '../data/services/movie_record_api_service.dart';
 import '../data/services/rating_api_service.dart';
 import '../data/services/sign_up_service.dart';
 import '../data/services/tmdb_movie_service.dart';
@@ -21,7 +25,7 @@ import '../view_models/session_ratings_store.dart';
 /// 워크북 백엔드용 Dio 두 개를 묶는다.
 ///
 /// - [public]: Interceptor 없음. 로그인·회원가입·중복 확인·공개 평점 조회
-/// - [auth]: AuthInterceptor 등록. 내 정보·평점 등록/수정/삭제
+/// - [auth]: AuthInterceptor 등록. 내 정보·평점 등록/수정/삭제·즐겨찾기·영화 기록 저장
 /// TMDB Client와는 baseUrl·Header가 다르므로 여기에 합치지 않는다.
 class MovieLogClients {
   MovieLogClients(TokenStorage storage)
@@ -40,6 +44,8 @@ class MovieLogApp extends StatelessWidget {
     this.ratingApiService,
     this.authApiService,
     this.memberApiService,
+    this.favoriteApiService,
+    this.movieRecordApiService,
     this.tokenStorage,
     this.savedEmailStore,
   });
@@ -50,6 +56,8 @@ class MovieLogApp extends StatelessWidget {
   final RatingApiService? ratingApiService;
   final AuthApiService? authApiService;
   final MemberApiService? memberApiService;
+  final FavoriteApiService? favoriteApiService;
+  final MovieRecordApiService? movieRecordApiService;
   final TokenStorage? tokenStorage;
   final SavedEmailStore? savedEmailStore;
 
@@ -91,6 +99,17 @@ class MovieLogApp extends StatelessWidget {
               memberApiService ??
               MemberApiService(context.read<MovieLogClients>().auth),
         ),
+        // 즐겨찾기(/v8/favorites)·평점+즐겨찾기 통합 저장(/v8/movie-records)은 보호 Client
+        Provider<FavoriteApiService>(
+          create: (BuildContext context) =>
+              favoriteApiService ??
+              FavoriteApiService(context.read<MovieLogClients>().auth),
+        ),
+        Provider<MovieRecordApiService>(
+          create: (BuildContext context) =>
+              movieRecordApiService ??
+              MovieRecordApiService(context.read<MovieLogClients>().auth),
+        ),
         // 공개 조회는 public, 등록·수정·삭제는 auth Client로 보낸다.
         Provider<RatingApiService>(
           create: (BuildContext context) {
@@ -106,6 +125,26 @@ class MovieLogApp extends StatelessWidget {
             context.read<MemberApiService>(),
             context.read<TokenStorage>(),
           ),
+        ),
+        // AuthViewModel의 세션 번호·검증된 email을 SessionGuard에 전달한다.
+        // 처음부터 구독해야 세션 변화를 놓치지 않으므로 lazy: false로 바로 만든다.
+        Provider<AuthSessionBridge>(
+          lazy: false,
+          create: (BuildContext context) {
+            final AuthViewModel auth = context.read<AuthViewModel>();
+            return AuthSessionBridge(
+              authSignals: auth,
+              sessionVersion: () => auth.sessionVersion,
+              verifiedEmail: () => auth.status == AuthStatus.signedIn
+                  ? auth.member?.email
+                  : null,
+            );
+          },
+          dispose: (_, AuthSessionBridge bridge) => bridge.dispose(),
+        ),
+        Provider<SessionGuard>(
+          create: (BuildContext context) =>
+              context.read<AuthSessionBridge>().guard,
         ),
         // 이번 로그인 세션에서 등록한 평점. 세션이 바뀌면 스스로 비운다.
         ChangeNotifierProvider<SessionRatingsStore>(
