@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../data/models/member_info.dart';
@@ -12,11 +13,13 @@ import '../widgets/movielog_button.dart';
 import '../widgets/my_ratings_entry.dart';
 import '../widgets/profile_header.dart';
 import '../widgets/profile_stats.dart';
+import 'about_screen.dart';
 
 /// 마이페이지 (/my).
 ///
 /// 8주차: MainScreen이 불러온 GET me 결과(AuthViewModel.member)를 구독해
 /// 닉네임·이메일·가입일을 보여주고, 앱바 오른쪽에 로그아웃을 둔다.
+/// 10주차: 로그아웃 왼쪽에 앱 정보(ⓘ) 진입점을 둔다.
 /// Challenge: 내 정보를 불러오는 동안 화면 전체 인디케이터, 실패하면 다시 시도 버튼을 보여준다.
 ///
 /// 통계·선호 장르는 기존 디자인 예시(Mock)다. v8 GET me 응답에는 없다.
@@ -43,6 +46,13 @@ class ProfileScreen extends StatelessWidget {
       appBar: CommonAppBar(
         title: '내 프로필',
         actions: <Widget>[
+          // 10주차: 앱 정보(TMDB 출처·버전) 진입점. 로그아웃 버튼 왼쪽에 둔다.
+          IconButton(
+            tooltip: '앱 정보',
+            color: AppColors.primary,
+            icon: const Icon(Icons.info_outline),
+            onPressed: () => context.push(AboutScreen.routePath),
+          ),
           TextButton(
             // 로그아웃하면 signedOut이 되고 Router가 /login으로 보낸다.
             onPressed: auth.storageCleanupInProgress ? null : auth.logout,
